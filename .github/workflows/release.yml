@@ -1,71 +1,83 @@
-# Publishes a GitHub release for each version tag (vX.Y.Z): checks that the tag
-# matches package.json, runs the full check, takes that version's section of
-# CHANGELOG.md as the notes, and attaches the plugin folder as a zip.
+# Publishes a GitHub release when a new version reaches main. Each push to
+# main reads the version in package.json: if no release has it yet, the
+# workflow runs the full check, writes the notes from that version's section
+# of CHANGELOG.md (scripts/release-notes.mjs: one line per change), tags the
+# commit vX.Y.Z and attaches the plugin folder as a zip. A push that doesn't
+# change the version releases nothing. Run it by hand (workflow_dispatch) to
+# retry a release that failed.
 name: Release
 
 on:
   push:
-    tags: ["v*.*.*"]
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
+# One release at a time, in order: a second merge waits for the first.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
 
+      - name: Is this version released yet?
+        id: version
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "new=false" >> "$GITHUB_OUTPUT"
+            echo "v$version is already released: nothing to do." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/setup-node@v7
+        if: steps.version.outputs.new == 'true'
         with:
           node-version: 22
           cache: npm
 
-      - name: Tag matches package.json
-        run: |
-          version="$(node -p 'require("./package.json").version')"
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $version"
-            exit 1
-          fi
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-
       - run: npm ci
+        if: steps.version.outputs.new == 'true'
 
       - name: Check
+        if: steps.version.outputs.new == 'true'
         run: npm run check
 
       - name: Release notes from CHANGELOG.md
-        run: |
-          awk -v v="$VERSION" '
-            /^## / { if (found) exit; if (index($0, "## " v " ") == 1 || $0 == "## " v) { found = 1; next } }
-            found { print }
-          ' CHANGELOG.md > notes.md
-          if [ ! -s notes.md ]; then
-            echo "::error::CHANGELOG.md has no section for $VERSION"
-            exit 1
-          fi
-          cat >> notes.md <<NOTES
-
-          ## Install
-
-          In Buzz: **Settings → Plugins → Manage plugins → Add**, then add this repository
-          (\`https://github.com/${GITHUB_REPOSITORY}\`, folder \`plugin\`), or unzip
-          \`buzz-plugin-orca-${GITHUB_REF_NAME}.zip\` and choose **Browse** under "Add from folder".
-          NOTES
+        if: steps.version.outputs.new == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: node scripts/release-notes.mjs "$VERSION" "$GITHUB_REPOSITORY" > notes.md
 
       - name: Zip the plugin folder
+        if: steps.version.outputs.new == 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
           mkdir -p dist
-          (cd plugin && zip -r "../dist/buzz-plugin-orca-${GITHUB_REF_NAME}.zip" .)
+          (cd plugin && zip -r "../dist/buzz-plugin-orca-$TAG.zip" .)
 
+      # Creates the tag on this commit and the release in one step. GitHub's
+      # own list of the merged pull requests follows the notes.
       - name: Publish the release
+        if: steps.version.outputs.new == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release edit "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md
-            gh release upload "$GITHUB_REF_NAME" dist/*.zip --clobber
-          else
-            gh release create "$GITHUB_REF_NAME" dist/*.zip --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
-          fi
+          gh release create "$TAG" dist/*.zip \
+            --target "$GITHUB_SHA" \
+            --title "$TAG" \
+            --notes-file notes.md \
+            --generate-notes
+          echo "Released $TAG." >> "$GITHUB_STEP_SUMMARY"

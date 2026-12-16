@@ -11,8 +11,9 @@
       checked its reply and its Activity tab. On a remote server too, if the change touches one.
 - [ ] `AGENTS.md` updated if a hard rule changed.
 - [ ] For a release: `version` in `package.json` and `package-lock.json`, and a `CHANGELOG.md`
-      section.
+      section. Merging a new `version` to `main` publishes the release, so it is tried in Buzz first.
 
 ## Tried in Buzz
 
-<!-- Which agent, which conversation, and what you saw. "Not yet" blocks a release. -->
+<!-- Which agent, which conversation, and what you saw. "Not yet" blocks merging a new version,
+     since the merge releases it. -->

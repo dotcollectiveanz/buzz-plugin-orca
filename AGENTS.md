@@ -142,7 +142,15 @@ orchestration workers. Read [README.md](README.md) first.
 1. After an Orca update, `npm run catalog` and commit `src/catalog.ts` if it changed.
 2. Update `version` in `package.json` and `package-lock.json` (its top two `version` fields), and add
    a `## X.Y.Z (date)` section to `CHANGELOG.md`.
-3. `npm run build && npm run check`.
-4. Commit, tag `vX.Y.Z` and push the tag. The Release workflow (`.github/workflows/release.yml`)
-   checks the tag matches `package.json`, runs the check, and publishes the GitHub release with that
-   changelog section and the plugin folder as a zip. Never create a release by hand.
+3. `npm run build && npm run check`. The check fails when `CHANGELOG.md` has no section for the
+   version.
+4. Merge the pull request. Merging a new `version` to `main` is the release: the Release workflow
+   (`.github/workflows/release.yml`) sees that no release has that version yet, runs the check, tags
+   the merge commit `vX.Y.Z` and publishes the GitHub release, with one line per change from that
+   changelog section (`scripts/release-notes.mjs`), GitHub's list of the merged pull requests, and
+   the plugin folder as a zip. A merge that leaves `version` alone releases nothing. Never tag or
+   create a release by hand; to retry one that failed, run the workflow from the Actions tab.
+
+So a pull request that changes `version` is a release: try it in Buzz before it merges, not after.
+Write each changelog bullet for a Buzz user, with a bold lead and a first sentence that stands on
+its own, since those two are what the release notes show.
