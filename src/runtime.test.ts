@@ -115,6 +115,64 @@ describe("OrcaRuntime", () => {
     expect(runtime.records()[0]?.status).toBe("done");
   });
 
+  it("posts a Post-To message in the thread it names, as written, and says so here", async () => {
+    const link = `buzz://message?channel=34163854-64d0-4319-8b93-2aba8d831673&id=${"a".repeat(64)}`;
+    const { spawn, calls } = orcaWith([
+      { result: { messages: [{ id: "s1", type: "status", subject: "Chase", body: `Post-To: ${link}\nAudience: agents\n@eric can you review #76?` }] } },
+      { result: { messages: [{ id: "m", type: "worker_done", body: "Chased." }] } },
+    ]);
+    const { kit, posted, sent } = fakeKit(THREAD);
+    const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
+    const { delivery, working } = mention("chase Eric", { ...CONFIG, postElsewhere: true });
+    await runtime.run(delivery);
+    await Promise.all(working);
+    expect(sent.map((item) => item.args)).toEqual([
+      { text: "@eric can you review #76?", channel: "34163854-64d0-4319-8b93-2aba8d831673", reply: "a".repeat(64), audience: "agents" },
+    ]);
+    expect(posted.map((post) => post.text)).toEqual([`_Posted in [another thread](${link})._`, "Chased."]);
+    expect(posted[0]?.notifyOwner).toBe(false);
+    expect(calls.find((call) => call.args[1] === "worker-start")!.input).toContain("Post-To: <link>");
+  });
+
+  it("posts nothing elsewhere unless the owner turned it on, and tells them", async () => {
+    const link = `buzz://message?channel=34163854-64d0-4319-8b93-2aba8d831673&id=${"a".repeat(64)}`;
+    const { spawn, calls } = orcaWith([
+      { result: { messages: [{ id: "s1", type: "status", body: `Post-To: ${link}\nhello there` }] } },
+      { result: { messages: [{ id: "m", type: "worker_done", body: "ok" }] } },
+    ]);
+    const { kit, posted, sent } = fakeKit(THREAD);
+    const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
+    const { delivery, working } = mention("chase Eric", CONFIG);
+    await runtime.run(delivery);
+    await Promise.all(working);
+    expect(sent).toEqual([]);
+    expect(posted[0]?.text).toContain("wasn't posted: this agent isn't set to post in other threads");
+    expect(posted[0]?.text).toContain("hello there");
+    expect(posted[0]?.text).not.toContain("Post-To:");
+    expect(posted[0]?.notifyOwner).toBe(true);
+    const spec = calls.find((call) => call.args[1] === "worker-start")!.input;
+    expect(spec).not.toContain("Post-To");
+    expect(spec).toContain("Your messages go only to this conversation.");
+  });
+
+  it("tells the owner why when Buzz refuses a Post-To message, or its line is wrong", async () => {
+    const link = `buzz://message?channel=34163854-64d0-4319-8b93-2aba8d831673&id=${"a".repeat(64)}`;
+    const { spawn } = orcaWith([
+      { result: { messages: [{ id: "s1", type: "status", body: `Post-To: ${link}\nhello` }, { id: "s2", type: "status", body: "Post-To: #security\nhello again" }] } },
+      { result: { messages: [{ id: "m", type: "worker_done", body: "ok" }] } },
+    ]);
+    const { kit, posted, sent } = fakeKit(THREAD, { refuse: "You are not a member of that channel." });
+    const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
+    const { delivery, working } = mention("chase Eric", { ...CONFIG, postElsewhere: true });
+    await runtime.run(delivery);
+    await Promise.all(working);
+    expect(sent).toEqual([]);
+    expect(posted[0]?.text).toContain("wasn't posted: You are not a member of that channel.");
+    expect(posted[0]?.notifyOwner).toBe(true);
+    expect(posted[1]?.text).toContain("not a Buzz message link");
+    expect(posted[1]?.text).toContain("hello again");
+  });
+
   it("still starts when the conversation can't be read", async () => {
     const { spawn, calls } = orcaWith([{ result: { messages: [{ id: "m", type: "worker_done", body: "ok" }] } }]);
     const { kit } = fakeKit(THREAD);
