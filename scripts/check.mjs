@@ -3,6 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { releaseNotes } from "./release-notes.mjs";
 
 const root = new URL("..", import.meta.url).pathname;
 let failed = 0;
@@ -39,6 +40,11 @@ check("icon.png is a PNG within Buzz's limits", png && icon.length <= 1 << 20 &&
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const lock = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8"));
 check("package-lock.json has package.json's version", lock.version === pkg.version && lock.packages?.[""]?.version === pkg.version, `${lock.version} vs ${pkg.version}`);
+
+// Merging a new version to main releases it, with notes from its changelog
+// section: without one the release fails after the merge.
+const notes = releaseNotes(readFileSync(join(root, "CHANGELOG.md"), "utf8"), pkg.version, "owner/repo");
+check(`CHANGELOG.md has a section with changes for ${pkg.version}`, !!notes);
 
 const before = readFileSync(join(root, "plugin/plugin.js"), "utf8");
 check("plugin.js has no runtime imports", !/(^|[;\n])\s*import\s*[{*\w"']/.test(before.replace(/\bimport\.meta\b/g, "")));
