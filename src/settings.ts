@@ -32,6 +32,9 @@ export type Config = Readonly<{
   /** Who a worker's questions tag: a Buzz pubkey (hex or npub), such as a
    * project agent that answers them; empty tags the agent's owner. */
   questionsTo: string;
+  /** Let a worker post in another channel's thread as the agent, with a
+   * `Post-To:` line. Off unless the owner turns it on. */
+  postElsewhere: boolean;
 }>;
 
 export const DEFAULT_CONFIG: Config = Object.freeze({
@@ -46,6 +49,7 @@ export const DEFAULT_CONFIG: Config = Object.freeze({
   instructions: "",
   scope: "thread",
   questionsTo: "",
+  postElsewhere: false,
 });
 
 const text = (value: unknown, fallback: string) =>
@@ -69,6 +73,7 @@ export const config = (value: unknown): Config => {
       typeof saved.instructions === "string" ? saved.instructions : "",
     scope: saved.scope === "channel" ? "channel" : "thread",
     questionsTo: pubkey(text(saved.questionsTo, "")) ?? "",
+    postElsewhere: saved.postElsewhere === true,
   };
 };
 
@@ -122,9 +127,10 @@ export const summary = (value: unknown) => {
 // Synced settings (NIP-AP `buzz.agent.settings`). An agent whose settings
 // sync through its community can't start or save on a type without them, so
 // the type must declare them. Buzz requires every synced value to be text and
-// refuses unknown keys. The host, repository, base branch, keep-open choice and
-// who questions tag stay on this device: a remote server is one this computer's Orca has paired
-// with, and a repository is that Orca's.
+// refuses unknown keys. The host, repository, base branch, keep-open choice,
+// who questions tag and whether workers may post in other threads stay on this
+// device: a remote server is one this computer's Orca has paired with, and a
+// repository is that Orca's.
 type SettingsSchema = Readonly<Record<string, "string" | readonly string[]>>;
 export const syncedSettingsSchema = {
   agent: "string",

@@ -217,6 +217,13 @@ function RuntimeRows({ value, refs, disabled, onChange }: PartProps) {
         disabled={disabled}
         onChange={(keepOpen) => set({ keepOpen })}
       />
+      <Toggle
+        title="Post in other threads"
+        description="Let workers post in another channel's thread as this agent. Off: they post only in the conversation that asked."
+        checked={value.postElsewhere}
+        disabled={disabled}
+        onChange={(postElsewhere) => set({ postElsewhere })}
+      />
     </SettingsGroup>
   );
 }

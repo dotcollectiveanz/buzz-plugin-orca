@@ -56,6 +56,11 @@ const ATTACH =
 const NO_ATTACH =
   "- You run on a remote Orca server, so files can't be attached to your messages yet, and files people send in Buzz don't reach you. Link to them (a pull request, a hosted preview) or describe them instead.";
 
+/** What a worker is told when its agent may post in other threads
+ * (`postElsewhere`). */
+const POST_TO =
+  "- To post in another channel's thread as the agent, send a `status` whose body has a line `Post-To: <link>`, where the link is a Buzz message link in that thread (`buzz://message?channel=<channel id>&id=<message id>`). The line is taken out and the rest is posted in that thread, not here. Write `@name` to tag someone there. Add a line `Audience: agents` for a message meant only for agents. Threads only: no direct messages, no new top-level posts, no files. This conversation is told where it was posted, or why it wasn't.";
+
 /** How the worker talks with the Buzz conversation, as Buzz's own Claude
  * agent does with its tools: messages any time, a final reply, questions. */
 export const RELAY = [
@@ -81,15 +86,22 @@ export function workerSpec(
     context?: string;
     /** The worker runs on a remote Orca server: no files either way. */
     remote?: boolean;
+    /** The agent may post in other threads: says how. */
+    postElsewhere?: boolean;
   }>,
 ) {
   const instructions = options.instructions.trim();
+  const relay = options.remote ? RELAY.replace(ATTACH, NO_ATTACH) : RELAY;
   return [
     `This Task comes from Buzz, DotCollective's chat: ${options.from ?? "the owner"} asked the Buzz agent "${options.agentName}" in ${options.where}.`,
     instructions && `The agent's standing instructions:\n\n${instructions}`,
     options.context && `Earlier in the conversation (context, not new requests):\n\n${options.context}`,
     `The request from ${options.from ?? "the owner"}:\n\n${options.request}`,
-    options.remote ? RELAY.replace(ATTACH, NO_ATTACH) : RELAY,
+    options.postElsewhere
+      ? relay
+          .replace(" Your messages go only to this conversation.", " Your messages go to this conversation, unless one names another thread.")
+          .replace("\n- If you need a decision", `\n${POST_TO}\n- If you need a decision`)
+      : relay,
   ]
     .filter(Boolean)
     .join("\n\n");

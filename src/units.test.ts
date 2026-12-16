@@ -6,7 +6,9 @@ import { messageText, placementArgs, taskTitle, workerSpec, workspaceName } from
 
 describe("settings", () => {
   it("fills and cleans a saved config", () => {
-    expect(config(undefined)).toMatchObject({ agent: "claude", placement: "new", keepOpen: true, scope: "thread" });
+    expect(config(undefined)).toMatchObject({ agent: "claude", placement: "new", keepOpen: true, scope: "thread", postElsewhere: false });
+    expect(config({ postElsewhere: "true" }).postElsewhere).toBe(false);
+    expect(config({ postElsewhere: true }).postElsewhere).toBe(true);
     expect(config({ agent: "rm -rf /", placement: "x", scope: "channel", keepOpen: false })).toMatchObject({
       agent: "claude",
       placement: "new",

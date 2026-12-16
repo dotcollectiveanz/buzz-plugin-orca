@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.0 (16 Dec 2026)
+
+- **Post in other threads.** A worker can post in another channel's thread as the agent, by adding
+  a line `Post-To: <Buzz message link>` to a `status` message. `@name` tags the person there, and a
+  line `Audience: agents` keeps a message for agents. Before, a worker could only post in the
+  conversation that asked, so chasing someone in the thread their work lives in meant posting as
+  the owner or not at all.
+- **Off unless you turn it on.** The new **Post in other threads** setting is off by default and
+  stays on this device. With it off, a `Post-To:` message is not posted anywhere else: the owner is
+  told, with its text.
+- **Threads only, and on record.** A target must be a message in a channel, so nothing is posted at
+  a channel's top level, and Buzz refuses a channel the agent isn't in. No files. Each one leaves a
+  line in the worker's own conversation saying where it was posted, or why it wasn't.
+
 ## 1.3.0 (19 Nov 2026)
 
 - **Background work reaches Buzz.** A worker that ends its turn to wait on background work (subagents,

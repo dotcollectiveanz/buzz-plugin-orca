@@ -24,6 +24,7 @@ import {
   workspaceDir,
 } from "./attachments";
 import { launchChoice } from "./choices";
+import { type Audience, type PostTo, splitPostTo, type Target, targetLink } from "./elsewhere";
 import { type Conversation, contextText, names, readConversation } from "./context";
 import { attachedText, saveMedia, unsavedMedia } from "./media";
 import { type Message, type Orca, OrcaError, type Repo } from "./orca";
@@ -124,6 +125,8 @@ type Live = {
   event: RelayEvent;
   /** Who a worker's question tags instead of the owner (`questionsTo`). */
   questionsTo?: string;
+  /** The agent's workers may post in other threads (`postElsewhere`). */
+  postElsewhere?: true;
 };
 /** Whom a post tags: nobody, the agent's owner, or for a worker's question,
  * whoever the agent's `questionsTo` names (the owner when unset). */
@@ -137,6 +140,18 @@ const unreachedText = (why: string) =>
   `I couldn't tag who this agent's questions go to (${why}), so I'm asking you.`;
 const errorText = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
+/** What Buzz's `send` tool answers over MCP. */
+type SendAnswer = {
+  result?: { isError?: boolean; content?: { text?: string }[] };
+  error?: { message?: string };
+};
+/** Why a `send` failed, or undefined once it posted. */
+const sendFailure = (answer: SendAnswer | undefined) => {
+  if (answer?.error) return answer.error.message ?? "Buzz refused the message";
+  if (!answer?.result) return "Buzz gave no answer";
+  if (answer.result.isError) return answer.result.content?.[0]?.text ?? "Buzz refused the message";
+  return undefined;
+};
 
 function readJson<T>(storage: Storage | undefined, key: string, fallback: T): T {
   try {
@@ -243,7 +258,13 @@ export class OrcaRuntime {
     delivery.acknowledged?.();
     const agent = delivery.agent;
     const id = recordId(agent.key, conversation.key);
-    this.live.set(id, { agent, conversation, event, ...(settings.questionsTo && { questionsTo: settings.questionsTo }) });
+    this.live.set(id, {
+      agent,
+      conversation,
+      event,
+      ...(settings.questionsTo && { questionsTo: settings.questionsTo }),
+      ...(settings.postElsewhere && { postElsewhere: true as const }),
+    });
     const resumed = trigger.type === "mention" && "resumed" in trigger && !!trigger.resumed;
     // Handing over is one at a time per conversation; waiting for the worker
     // is not, so a follow-up reaches Orca while the worker is still busy.
@@ -422,6 +443,7 @@ export class OrcaRuntime {
           instructions: settings.instructions,
           context,
           remote: !!orca.environment,
+          postElsewhere: settings.postElsewhere,
         }),
         title,
         agent: settings.agent,
@@ -565,8 +587,11 @@ export class OrcaRuntime {
     const { text: body, paths } = splitAttachments(message.body ?? "");
     if (message.type === "status") {
       // A message the worker posts while it works; the turn goes on.
-      const text = body || (message.subject ?? "").trim();
       this.update(id, { spoke: true, waiting: undefined });
+      // Its `Post-To: <thread link>` line sends it to another thread.
+      const post = splitPostTo(body);
+      if (post.target || post.invalid) return this.elsewhere(id, post, paths);
+      const text = body || (message.subject ?? "").trim();
       if (text || paths.length) await this.say(id, text, false, paths);
       return;
     }
@@ -754,6 +779,48 @@ export class OrcaRuntime {
     return false;
   }
 
+  /** Posts a worker's `Post-To:` message in the thread it names, as the
+   * agent, and tells the worker's own conversation where it went, so every
+   * post made elsewhere is on record there. Nothing is posted elsewhere
+   * unless the agent's owner turned `postElsewhere` on, and never with
+   * files. A refusal tags the owner with why. */
+  private async elsewhere(id: string, post: PostTo, paths: readonly string[]) {
+    const live = this.live.get(id);
+    if (!live) return;
+    const why = post.invalid
+      ? post.invalid
+      : !live.postElsewhere
+        ? "this agent isn't set to post in other threads (its Settings tab, \"Post in other threads\")"
+        : !this.kit.tools
+          ? "this version of Buzz can't post in other threads"
+          : await this.sendTo(live, post.text, post.target!, post.audience);
+    if (why) {
+      await this.say(id, `_A message for another thread wasn't posted: ${why}._\n\n${post.text}`.trim(), "owner");
+      return;
+    }
+    const dropped = paths.length ? " Its files weren't attached: a post in another thread takes text only." : "";
+    await this.say(id, `_Posted in [another thread](${targetLink(post.target!)}).${dropped}_`);
+  }
+
+  /** Posts `text` in `to`'s thread through Buzz's `send` tool, which takes a
+   * `channel` and the message to `reply` under. The text is sent as written,
+   * so `send` resolves its `@name` tags, and refuses one it can't. Resolves
+   * with why it failed, or undefined once posted. */
+  private async sendTo(live: Live, text: string, to: Target, audience: Audience) {
+    const handler = this.kit.tools!(live.agent, live.conversation);
+    try {
+      const answer = (await handler({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "send", arguments: { text, channel: to.channel, reply: to.message, audience } },
+      })) as SendAnswer;
+      return sendFailure(answer);
+    } catch (error) {
+      return errorText(error);
+    }
+  }
+
   /** Posts a message with files through Buzz's own `send` tool, as Buzz's
    * Claude agent does: it uploads each file as the agent and attaches it,
    * and tags `mention`. Resolves with why it failed, or undefined once posted. */
@@ -787,14 +854,8 @@ export class OrcaRuntime {
             ...(mention && { mentions: [mention] }),
           },
         },
-      })) as {
-        result?: { isError?: boolean; content?: { text?: string }[] };
-        error?: { message?: string };
-      };
-      if (answer?.error) return answer.error.message ?? "Buzz refused the message";
-      if (!answer?.result) return "Buzz gave no answer";
-      if (answer.result.isError) return answer.result.content?.[0]?.text ?? "Buzz refused the message";
-      return undefined;
+      })) as SendAnswer;
+      return sendFailure(answer);
     } catch (error) {
       return errorText(error);
     }
