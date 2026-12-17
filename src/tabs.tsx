@@ -218,11 +218,25 @@ function RuntimeRows({ value, refs, disabled, onChange }: PartProps) {
         onChange={(keepOpen) => set({ keepOpen })}
       />
       <Toggle
-        title="Post in other threads"
-        description="Let workers post in another channel's thread as this agent. Off: they post only in the conversation that asked."
-        checked={value.postElsewhere}
-        disabled={disabled}
+        title="Post in other channels and threads"
+        description="Let workers post in another channel, or a thread in it, as this agent. Never a direct message. Off: they post only in the conversation that asked."
+        checked={value.postElsewhere || value.microManager}
+        disabled={disabled || value.microManager}
         onChange={(postElsewhere) => set({ postElsewhere })}
+      />
+      <Toggle
+        title="Join channels"
+        description="Let workers add this agent to a channel it can join. Off: someone in the channel adds it."
+        checked={value.joinChannels || value.microManager}
+        disabled={disabled || value.microManager}
+        onChange={(joinChannels) => set({ joinChannels })}
+      />
+      <Toggle
+        title="Micro-manager"
+        description="Let workers jump into any channel or thread this agent can reach without being asked: both of the above, a post for a channel it isn't in joins it first, and a reply from anyone in a thread it was asked or posted in wakes it there. Every post and join is still reported in the conversation that asked."
+        checked={value.microManager}
+        disabled={disabled}
+        onChange={(microManager) => set({ microManager })}
       />
     </SettingsGroup>
   );

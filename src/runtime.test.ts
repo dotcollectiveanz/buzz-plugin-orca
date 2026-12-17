@@ -146,13 +146,230 @@ describe("OrcaRuntime", () => {
     await runtime.run(delivery);
     await Promise.all(working);
     expect(sent).toEqual([]);
-    expect(posted[0]?.text).toContain("wasn't posted: this agent isn't set to post in other threads");
+    expect(posted[0]?.text).toContain("wasn't posted: this agent isn't set to post in other channels or threads");
     expect(posted[0]?.text).toContain("hello there");
     expect(posted[0]?.text).not.toContain("Post-To:");
     expect(posted[0]?.notifyOwner).toBe(true);
     const spec = calls.find((call) => call.args[1] === "worker-start")!.input;
     expect(spec).not.toContain("Post-To");
     expect(spec).toContain("Your messages go only to this conversation.");
+  });
+
+  it("joins the channel a Join-Channel line names, and says so here", async () => {
+    const channel = "7ee63eeb-c706-4941-a343-301288d23c3b";
+    const { spawn, calls } = orcaWith([
+      { result: { messages: [{ id: "s1", type: "status", body: `Join-Channel: buzz://channel/${channel}\nJoining to post the notice.` }] } },
+      { result: { messages: [{ id: "m", type: "worker_done", body: "Joined." }] } },
+    ]);
+    const { kit, posted, sent, joined } = fakeKit(THREAD);
+    const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
+    const { delivery, working } = mention("join #buzz", { ...CONFIG, joinChannels: true });
+    await runtime.run(delivery);
+    await Promise.all(working);
+    expect(joined).toEqual([channel]);
+    expect(sent).toEqual([]);
+    expect(posted.map((post) => post.text)).toEqual([`_Joined [a channel](buzz://channel/${channel})._\n\nJoining to post the notice.`, "Joined."]);
+    expect(posted[0]?.notifyOwner).toBe(false);
+    const spec = calls.find((call) => call.args[1] === "worker-start")!.input;
+    expect(spec).toContain("Join-Channel: <link>");
+    expect(spec).not.toContain("Post-To: <link>");
+  });
+
+  it("joins nothing unless the owner turned it on, and tells them", async () => {
+    const channel = "7ee63eeb-c706-4941-a343-301288d23c3b";
+    const { spawn, calls } = orcaWith([
+      { result: { messages: [{ id: "s1", type: "status", body: `Join-Channel: ${channel}` }] } },
+      { result: { messages: [{ id: "m", type: "worker_done", body: "ok" }] } },
+    ]);
+    const { kit, posted, joined } = fakeKit(THREAD);
+    const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
+    const { delivery, working } = mention("join #buzz", { ...CONFIG, postElsewhere: true });
+    await runtime.run(delivery);
+    await Promise.all(working);
+    expect(joined).toEqual([]);
+    expect(posted[0]?.text).toContain("I didn't join [the channel]");
+    expect(posted[0]?.text).toContain("this agent isn't set to join channels");
+    expect(posted[0]?.text).not.toContain("Join-Channel:");
+    expect(posted[0]?.notifyOwner).toBe(true);
+    expect(calls.find((call) => call.args[1] === "worker-start")!.input).not.toContain("Join-Channel");
+  });
+
+  it("tells the owner why when Buzz refuses a join, doesn't show it yet, or the line is wrong", async () => {
+    const channel = "7ee63eeb-c706-4941-a343-301288d23c3b";
+    const run = async (body: string, options: Parameters<typeof fakeKit>[1]) => {
+      const { spawn } = orcaWith([
+        { result: { messages: [{ id: "s1", type: "status", body }] } },
+        { result: { messages: [{ id: "m", type: "worker_done", body: "ok" }] } },
+      ]);
+      const { kit, posted, joined } = fakeKit(THREAD, options);
+      const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
+      const { delivery, working } = mention("join #buzz", { ...CONFIG, joinChannels: true });
+      await runtime.run(delivery);
+      await Promise.all(working);
+      expect(joined).toEqual([]);
+      expect(posted[0]?.notifyOwner).toBe(true);
+      return posted[0]?.text;
+    };
+    expect(await run(`Join-Channel: ${channel}`, { refuse: "That channel is private." })).toContain("I didn't join [the channel]");
+    expect(await run(`Join-Channel: ${channel}`, { refuse: "That channel is private." })).toContain("That channel is private.");
+    expect(await run(`Join-Channel: ${channel}`, { joinAnswer: "The community accepted join but does not show it yet." })).toContain("does not show it yet._");
+    expect(await run("Join-Channel: #buzz\nhello", {})).toContain("I didn't join a channel: its Join-Channel line is not a channel link or ID");
+    expect(await run(`Join-Channel: ${channel}`, { tools: false })).toContain("this version of Buzz can't add an agent to a channel");
+  });
+
+  it("micro-manager: follows the thread it is asked in and wakes the agent when someone else replies", async () => {
+    const { spawn } = orcaWith([{ result: { messages: [{ id: "m", type: "worker_done", body: "On it." }] } }]);
+    const { kit } = fakeKit(THREAD);
+    let now = 2_000_000;
+    const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage(), () => now);
+    const { delivery, working } = mention("chase Joel", { ...CONFIG, microManager: true });
+    await runtime.run(delivery);
+    await Promise.all(working);
+    expect(runtime.follows()).toMatchObject([{ agent: delivery.agent.key, channel: THREAD.channel, root: THREAD.root, since: 2_000, wakes: [] }]);
+    const woken: unknown[] = [];
+    let enabled = true;
+    const agents = {
+      enabled: () => enabled,
+      handle: () => delivery.agent,
+      wake: (agent: string, wake: object) => void woken.push({ agent, ...wake }),
+    };
+    relay.events = [chat("mine", delivery.agent.pubkey, 2_010, "On it."), chat("owner", "ownerpub", 2_020, "thanks")];
+    await runtime.checkFollows(agents);
+    expect(woken).toEqual([]);
+    relay.events.push(chat("joel", "joelpub", 2_030, "Done, released at 3pm."));
+    enabled = false;
+    await runtime.checkFollows(agents);
+    expect(woken).toEqual([]);
+    enabled = true;
+    now += 60_000;
+    await runtime.checkFollows(agents);
+    expect(woken).toMatchObject([{ agent: delivery.agent.key, channel: THREAD.channel, root: THREAD.root }]);
+    expect((woken[0] as { text: string }).text).toContain("Someone has replied");
+    expect(runtime.follows()[0]).toMatchObject({ since: 2_030, wakes: [now] });
+    await runtime.checkFollows(agents);
+    expect(woken).toHaveLength(1);
+    now += 8 * 24 * 60 * 60_000;
+    await runtime.checkFollows(agents);
+    expect(runtime.follows()).toEqual([]);
+  });
+
+  it("follows nothing without micro-manager mode", async () => {
+    const { spawn } = orcaWith([{ result: { messages: [{ id: "m", type: "worker_done", body: "ok" }] } }]);
+    const { kit } = fakeKit(THREAD);
+    const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
+    const { delivery, working } = mention("chase Joel", { ...CONFIG, postElsewhere: true, joinChannels: true });
+    await runtime.run(delivery);
+    await Promise.all(working);
+    expect(runtime.follows()).toEqual([]);
+  });
+
+  it("takes the plugin's wake as a turn, shows the worker the replies, and posts nothing for No-Reply", async () => {
+    const run = async (body: string) => {
+      const { spawn, calls } = orcaWith([{ result: { messages: [{ id: "m", type: "worker_done", body }] } }]);
+      const { kit, posted } = fakeKit(THREAD);
+      const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
+      relay.events = [chat("joel", "joelpub", 990, "Done, released at 3pm.")];
+      const { delivery, working } = mention("unused", { ...CONFIG, microManager: true });
+      await runtime.run({
+        ...delivery,
+        trigger: { type: "plugin", plugin: "orca", channel: THREAD.channel, root: THREAD.root!, text: "Someone has replied in this thread.", id: "w".repeat(64), at: 1_000_000 },
+      });
+      await Promise.all(working);
+      return { posted, spec: calls.find((call) => call.args[1] === "worker-start")!.input, status: runtime.records()[0]?.status };
+    };
+    const quiet = await run("No-Reply");
+    expect(quiet.posted).toEqual([]);
+    expect(quiet.status).toBe("done");
+    expect(quiet.spec).toContain("Someone has replied in this thread.");
+    expect(quiet.spec).toContain("Done, released at 3pm.");
+    expect(quiet.spec).toContain("Buzz's Orca plugin (not a person)");
+    const answered = await run("Thanks Joel, closing #74.");
+    expect(answered.posted.map((post) => post.text)).toEqual(["Thanks Joel, closing #74."]);
+  });
+
+  it("posts at a channel's top level for a channel link, and never in a direct message", async () => {
+    const channel = "7ee63eeb-c706-4941-a343-301288d23c3b";
+    const run = async (dm: boolean) => {
+      const { spawn } = orcaWith([
+        { result: { messages: [{ id: "s1", type: "status", body: `Post-To: buzz://channel/${channel}\n1.5.0 is out.` }] } },
+        { result: { messages: [{ id: "m", type: "worker_done", body: "ok" }] } },
+      ]);
+      relay.events = dm ? [{ id: "c", pubkey: "x", created_at: 1, kind: 39000, content: "", tags: [["d", channel], ["t", "dm"]] }] : [];
+      const { kit, posted, sent, joined } = fakeKit(THREAD, { membersOnly: dm });
+      const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
+      const { delivery, working } = mention("tell #buzz", { ...CONFIG, microManager: true });
+      await runtime.run(delivery);
+      await Promise.all(working);
+      relay.events = [];
+      return { posted, sent, joined };
+    };
+    const open = await run(false);
+    expect(open.sent.map((item) => item.args)).toEqual([{ text: "1.5.0 is out.", channel, audience: "everyone" }]);
+    expect(open.posted[0]?.text).toBe(`_Posted in [another channel](buzz://channel/${channel})._`);
+    const direct = await run(true);
+    expect(direct.sent).toEqual([]);
+    expect(direct.joined).toEqual([]);
+    expect(direct.posted[0]?.text).toContain("wasn't posted: that is a direct message");
+    expect(direct.posted[0]?.notifyOwner).toBe(true);
+  });
+
+  it("micro-manager: joins the thread's channel when Buzz refuses the post, then posts", async () => {
+    const channel = "7ee63eeb-c706-4941-a343-301288d23c3b";
+    const link = `buzz://message?channel=${channel}&id=${"a".repeat(64)}`;
+    const { spawn, calls } = orcaWith([
+      { result: { messages: [{ id: "s1", type: "status", body: `Post-To: ${link}\n1.5.0 is out.` }, { id: "s2", type: "status", body: `Post-To: ${link}\nSecond.` }] } },
+      { result: { messages: [{ id: "m", type: "worker_done", body: "Told them." }] } },
+    ]);
+    const { kit, posted, sent, joined } = fakeKit(THREAD, { membersOnly: true });
+    const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
+    const { delivery, working } = mention("tell #buzz", { ...CONFIG, microManager: true });
+    await runtime.run(delivery);
+    await Promise.all(working);
+    expect(joined).toEqual([channel]);
+    expect(sent.map((item) => item.args.text)).toEqual(["1.5.0 is out.", "Second."]);
+    expect(posted.map((post) => post.text)).toEqual([
+      `_Joined [its channel](buzz://channel/${channel}) and posted in [another thread](${link})._`,
+      `_Posted in [another thread](${link})._`,
+      "Told them.",
+    ]);
+    expect(posted[0]?.notifyOwner).toBe(false);
+    const spec = calls.find((call) => call.args[1] === "worker-start")!.input;
+    expect(spec).toContain("Post-To: <link>");
+    expect(spec).toContain("Join-Channel: <link>");
+    expect(spec).toContain("You don't need to be asked");
+  });
+
+  it("micro-manager: still tells the owner when the channel can't be joined", async () => {
+    const link = `buzz://message?channel=7ee63eeb-c706-4941-a343-301288d23c3b&id=${"a".repeat(64)}`;
+    const { spawn } = orcaWith([
+      { result: { messages: [{ id: "s1", type: "status", body: `Post-To: ${link}\nhello` }] } },
+      { result: { messages: [{ id: "m", type: "worker_done", body: "ok" }] } },
+    ]);
+    const { kit, posted, sent } = fakeKit(THREAD, { refuse: "That channel is private." });
+    const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
+    const { delivery, working } = mention("tell #buzz", { ...CONFIG, microManager: true });
+    await runtime.run(delivery);
+    await Promise.all(working);
+    expect(sent).toEqual([]);
+    expect(posted[0]?.text).toContain("wasn't posted: That channel is private.");
+    expect(posted[0]?.notifyOwner).toBe(true);
+  });
+
+  it("without micro-manager mode, a refused post joins nothing", async () => {
+    const link = `buzz://message?channel=7ee63eeb-c706-4941-a343-301288d23c3b&id=${"a".repeat(64)}`;
+    const { spawn, calls } = orcaWith([
+      { result: { messages: [{ id: "s1", type: "status", body: `Post-To: ${link}\nhello` }] } },
+      { result: { messages: [{ id: "m", type: "worker_done", body: "ok" }] } },
+    ]);
+    const { kit, posted, sent, joined } = fakeKit(THREAD, { membersOnly: true });
+    const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
+    const { delivery, working } = mention("tell #buzz", { ...CONFIG, postElsewhere: true, joinChannels: true });
+    await runtime.run(delivery);
+    await Promise.all(working);
+    expect(joined).toEqual([]);
+    expect(sent).toEqual([]);
+    expect(posted[0]?.text).toContain("You are not a member of that channel.");
+    expect(calls.find((call) => call.args[1] === "worker-start")!.input).not.toContain("You don't need to be asked");
   });
 
   it("tells the owner why when Buzz refuses a Post-To message, or its line is wrong", async () => {

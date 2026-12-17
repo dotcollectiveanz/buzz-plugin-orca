@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.5.0 (17 Dec 2026)
+
+- **Join channels.** A worker can have the agent join a channel, by adding a line
+  `Join-Channel: <Buzz channel link>` to a `status` message. Before, an agent could post only in
+  channels someone had already added it to, so a notice for another channel waited on a person.
+- **Off unless you turn it on.** The new **Join channels** setting is off by default and stays on
+  this device. With it off, nothing is joined and the owner is told.
+- **Buzz decides, and it is on record.** Buzz refuses a channel the agent may not join. Each
+  request leaves a line in the worker's own conversation: that it joined, with the channel's link,
+  or why it didn't, tagging the owner. One channel a message, by link or ID, never by name.
+- **Posts in channels too.** A `Post-To:` line that names a channel (`buzz://channel/<id>`) posts
+  at that channel's top level; a message link still posts in its thread. The setting is now
+  **Post in other channels and threads**. Channels and threads only: a direct message is refused
+  before anything is sent.
+- **Micro-manager mode.** One new **Micro-manager** setting, off by default and kept on this
+  device, turns on both **Post in other channels and threads** and **Join channels**, tells the
+  worker it may use them without being asked, and has a post for a channel the agent isn't in join
+  it first. Channels and threads only, and every post and join is still reported in the
+  conversation that asked.
+- **Replies reach the agent without a mention.** Buzz starts an Orca agent only on its owner's own
+  mention, so a reply from anyone else reached nobody. In Micro-manager mode the plugin follows
+  each thread the agent is asked in or posts in, for a week, and wakes the agent there when someone
+  else replies. The worker answers only when a reply is owed; otherwise nothing is posted. A thread
+  wakes it at most 20 times a day. Works while Buzz is open on the computer that runs the agent.
+
 ## 1.4.0 (16 Dec 2026)
 
 - **Post in other threads.** A worker can post in another channel's thread as the agent, by adding

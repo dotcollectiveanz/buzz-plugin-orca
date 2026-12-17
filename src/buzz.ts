@@ -54,7 +54,26 @@ export type AgentMedia = Readonly<{
 
 export type Trigger =
   | Readonly<{ type: "mention"; event: RelayEvent; resumed?: true }>
+  | PluginWake
   | Readonly<{ type: string; event?: RelayEvent }>;
+
+/** A conversation to wake an agent in (`Agents.wake`), and what to tell it
+ * there. `root` is the thread's root event id. */
+export type AgentWake = Readonly<{ channel: string; root?: string; topLevel?: true; text: string }>;
+
+/** A plugin's wake as a run's trigger: no signed message, so no author. */
+export type PluginWake = Readonly<{
+  type: "plugin";
+  plugin: string;
+  event?: undefined;
+  channel: string;
+  root?: string;
+  topLevel?: true;
+  text: string;
+  id: string;
+  /** Milliseconds. */
+  at: number;
+}>;
 
 export type Delivery<Config = unknown> = Readonly<{
   trigger: Trigger;
@@ -204,6 +223,14 @@ export type Carry = Readonly<{
 export type Agents = Readonly<{
   harness: HarnessKit;
   register<Config>(type: AgentType<Config>): void;
+  /** Wakes an agent this copy of the app runs in one of its conversations,
+   * as a mention there would, but with no message. Throws when this copy
+   * does not run the agent or its queue is full. Optional here: older hosts. */
+  wake?(agent: AgentKey, wake: AgentWake): void;
+  /** The agent as `run` holds it, outside any run, while this copy of the
+   * app runs it; else undefined. */
+  handle?(agent: AgentKey): AgentHandle | undefined;
+  snapshot?(): Readonly<{ running?: readonly Agent[] }>;
 }>;
 
 export type HostProcessOptions = Readonly<{

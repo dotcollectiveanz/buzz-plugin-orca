@@ -63,14 +63,36 @@ orchestration workers. Read [README.md](README.md) first.
   resolved, is read: a worker's mail decides what is uploaded. Text sent this way has `@` escaped
   outside code, as `send` would resolve it as a mention. Anything refused, or a `send` that fails,
   falls back to `kit.reply` with a note naming each file and why.
-- **A worker posts in another thread only when the owner allows it.** A `status` whose body has a
-  `Post-To: <Buzz message link>` line (`src/elsewhere.ts`) is posted in that message's thread
-  through `send`'s `channel` and `reply`, as the agent, with its text as written so `send` resolves
-  `@name` tags, and `Audience: agents` when the worker asks. Only with `postElsewhere` on (off by
-  default, kept on the device), only from a `status`, always under a message (never a channel's top
-  level, never a DM by name) and never with files. Every such message leaves one line in the
-  worker's own conversation: where it was posted, or, tagging the owner, why it wasn't, with its
-  text. A worker's mail decides where the agent speaks, so don't widen this without the same gate.
+- **A worker posts in another channel or thread only when the owner allows it.** A `status` whose
+  body has a `Post-To: <Buzz link>` line (`src/elsewhere.ts`) is posted through `send`'s `channel`
+  and `reply`, as the agent: under the message a message link names, or at the top level of the
+  channel a channel link names. Its text goes as written so `send` resolves `@name` tags, with
+  `Audience: agents` when the worker asks. Only with `postElsewhere` on (off by default, kept on
+  the device), only from a `status`, never with files, and never in a direct message: the runtime
+  reads the channel's record as the agent first (`isDirect`) and refuses a DM. Every such message
+  leaves one line in the worker's own conversation: where it was posted, or, tagging the owner,
+  why it wasn't, with its text.
+- **A worker has the agent join a channel only when the owner allows it.** A `status` whose body
+  has a `Join-Channel: <Buzz channel link>` line (`src/elsewhere.ts`) calls Buzz's `channel_join`
+  tool as the agent. Only with `joinChannels` on (off by default, kept on the device), only from a
+  `status`, one channel a message, by link or ID and never by name, and never beside a `Post-To:`
+  line. Buzz decides whether the agent may join. Every request leaves one line in the worker's own
+  conversation: that it joined, or, tagging the owner, why it didn't. Never add leaving, inviting
+  others or any other channel change this way.
+- **Micro-manager mode is those two settings and nothing more.** `microManager` (off by default, kept on the
+  device) turns on `postElsewhere` and `joinChannels`, adds one line to the worker's brief saying
+  it may use them unasked, and has a refused `Post-To:` message join the thread's channel and try
+  once more. It never lifts a limit: channels and threads only, no files, only from a `status`, and every post
+  and join still leaves its line in the worker's own conversation.
+- **Followed threads wake the agent only in Micro-manager mode, and are bounded.** Buzz's kit
+  admits only the owner's mentions, so `src/follow.ts` keeps the threads an agent was asked in or
+  posted in (`FOLLOWS_KEY`), `index.tsx` reads them on a timer under `ctx.effect`, and
+  `runtime.checkFollows` wakes the agent with `ctx.agents.wake` where someone else replied. Never
+  wake on the agent's own messages, its owner's, or a mention by its owner's other agents (Buzz
+  already starts it on those). Keep the bounds: a week after the agent last spoke
+  (`FOLLOW_MS`), `WAKES_A_DAY` per thread, `FOLLOW_LIMIT` threads, never a DM. A wake is a turn
+  with no author (`wakeAnchor`); its worker may end with `No-Reply`, which posts nothing. The
+  plugin never posts for a wake itself.
 - **Questions go to `questionsTo`, everything else to the owner.** A worker's `question`, and a
   `needs-input` prompt Orca confirms or can't check, are posted through `send` tagging the agent's
   `questionsTo` (`say(…, "question")`). If they can't be tagged (not in the channel, no `kit.tools`),
@@ -111,12 +133,13 @@ orchestration workers. Read [README.md](README.md) first.
 | `src/ui.tsx` | Buzz-styled controls |
 | `src/buzz.ts` | The Buzz plugin API types this plugin uses |
 | `src/context.ts` | Reads the conversation as the agent: what a worker hasn't seen, with names |
-| `src/elsewhere.ts` | Messages for another thread: `Post-To:` and `Audience:` lines, the thread they name |
+| `src/elsewhere.ts` | Messages for another channel or thread: `Post-To:` and `Audience:` lines, where they name; `Join-Channel:` lines |
 | `src/attachments.ts` | Files workers attach: `Attach:` lines, the workspace and media checks |
 | `src/media.ts` | Files people send: their `imeta` tags, saved with `agent.media` for the worker |
 | `src/share.ts` | Share and type changes: `exportShared`, `carry`, `adopt` |
 | `src/choices.ts` | Model and thinking rules shared by the menus and the runtime (`launchChoice`) |
 | `src/catalog.ts` | GENERATED by `npm run catalog` from the installed Orca: its agents, models and efforts |
+| `src/follow.ts` | Threads an agent follows for replies: what counts as a new reply, the wake's text, the bounds |
 | `src/fake.ts` | Test doubles: a fake `orca`, a fake harness kit with `send`, fake files and media, memory storage |
 
 ## Checks

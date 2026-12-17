@@ -12,6 +12,7 @@ import type {
   Delivery,
   HarnessConversation,
   HarnessKit,
+  PluginWake,
   RelayEvent,
 } from "./buzz";
 import {
@@ -24,7 +25,19 @@ import {
   workspaceDir,
 } from "./attachments";
 import { launchChoice } from "./choices";
-import { type Audience, type PostTo, splitPostTo, type Target, targetLink } from "./elsewhere";
+import {
+  type Follow,
+  FOLLOW_LIMIT,
+  FOLLOW_MS,
+  followId,
+  newReplies,
+  noReply,
+  ownPost,
+  threadRoot,
+  wakeBudget,
+  wakeText,
+} from "./follow";
+import { type Audience, channelLink, type Join, type PostTo, splitJoin, splitPostTo, type Target, targetLink } from "./elsewhere";
 import { type Conversation, contextText, names, readConversation } from "./context";
 import { attachedText, saveMedia, unsavedMedia } from "./media";
 import { type Message, type Orca, OrcaError, type Repo } from "./orca";
@@ -51,6 +64,8 @@ export const MAILBOXES_KEY = "buzz-plugin-orca.mailboxes.v1";
 /** Display names of the pubkeys agents' questions go to, by hex pubkey, as
  * last read: for the Settings and Activity tabs, which can't read Buzz. */
 export const NAMES_KEY = "buzz-plugin-orca.names.v1";
+/** Threads agents follow for replies (`src/follow.ts`). */
+export const FOLLOWS_KEY = "buzz-plugin-orca.follows.v1";
 /** Records kept, newest first. */
 const RECORDS_LIMIT = 200;
 /** How long one `check --wait` blocks before it is asked again. */
@@ -127,7 +142,22 @@ type Live = {
   questionsTo?: string;
   /** The agent's workers may post in other threads (`postElsewhere`). */
   postElsewhere?: true;
+  /** The agent's workers may have it join channels (`joinChannels`). */
+  joinChannels?: true;
+  /** Both, and a `Post-To:` message joins its channel first (`microManager`). */
+  microManager?: true;
+  /** The turn began with the plugin's own wake, not a message: its worker
+   * may end with `No-Reply`. */
+  woken?: true;
 };
+
+/** What the plugin needs of Buzz's `ctx.agents` to follow threads. */
+export type Followers = Readonly<{
+  /** Whether the agent has `microManager` on now. */
+  enabled(agent: string): boolean;
+  handle(agent: string): AgentHandle | undefined;
+  wake(agent: string, wake: Readonly<{ channel: string; root: string; text: string }>): void;
+}>;
 /** Whom a post tags: nobody, the agent's owner, or for a worker's question,
  * whoever the agent's `questionsTo` names (the owner when unset). */
 type Notify = false | "owner" | "question";
@@ -152,6 +182,32 @@ const sendFailure = (answer: SendAnswer | undefined) => {
   if (answer.result.isError) return answer.result.content?.[0]?.text ?? "Buzz refused the message";
   return undefined;
 };
+
+/** Whether `channel` is a direct message, read as the agent from the
+ * channel's own record (kind 39000, `t` = `dm`). False when the agent can't
+ * see the channel: Buzz then decides. */
+async function isDirect(agent: AgentHandle, channel: string) {
+  const read = agent
+    .query([{ kinds: [39000], "#d": [channel], limit: 1 }])
+    .catch(() => [] as RelayEvent[]);
+  const wait = new Promise<RelayEvent[]>((resolve) => setTimeout(() => resolve([]), 4_000));
+  const found = await Promise.race([read, wait]);
+  return found.some((event) => event.tags.some((tag) => tag[0] === "t" && tag[1] === "dm"));
+}
+
+const isWake = (trigger: Delivery<unknown>["trigger"]): trigger is PluginWake =>
+  trigger.type === "plugin" && "plugin" in trigger && "channel" in trigger && "text" in trigger;
+
+/** A wake as the message a turn is routed and read by, as Buzz builds one:
+ * never signed or sent, in the wake's thread, at the wake's time. */
+const wakeAnchor = (wake: PluginWake): RelayEvent => ({
+  id: wake.id,
+  pubkey: "",
+  kind: 9,
+  created_at: Math.floor(wake.at / 1000),
+  content: wake.text,
+  tags: [["h", wake.channel], ...(wake.root ? [["e", wake.root, "", "reply"]] : [])],
+});
 
 function readJson<T>(storage: Storage | undefined, key: string, fallback: T): T {
   try {
@@ -246,7 +302,15 @@ export class OrcaRuntime {
 
   async run(delivery: Delivery<unknown>) {
     const trigger = delivery.trigger;
-    const event = trigger.type === "mention" ? trigger.event : undefined;
+    // The plugin's own wake (a reply in a followed thread) is taken as a
+    // message there with no author, as Buzz's harnesses take one.
+    const wake = isWake(trigger) ? trigger : undefined;
+    const event =
+      trigger.type === "mention" && "event" in trigger
+        ? trigger.event
+        : wake
+          ? wakeAnchor(wake)
+          : undefined;
     const settings = config(delivery.config);
     const conversation = event
       ? await this.kit.conversation(delivery, settings.scope)
@@ -263,8 +327,14 @@ export class OrcaRuntime {
       conversation,
       event,
       ...(settings.questionsTo && { questionsTo: settings.questionsTo }),
-      ...(settings.postElsewhere && { postElsewhere: true as const }),
+      ...((settings.postElsewhere || settings.microManager) && { postElsewhere: true as const }),
+      ...((settings.joinChannels || settings.microManager) && { joinChannels: true as const }),
+      ...(settings.microManager && { microManager: true as const }),
+      ...(wake && { woken: true as const }),
     });
+    // A thread it is asked in is followed for other people's replies.
+    if (settings.microManager && conversation.root && conversation.where !== "DM")
+      this.followThread(agent.key, conversation.channel, conversation.root);
     const resumed = trigger.type === "mention" && "resumed" in trigger && !!trigger.resumed;
     // Handing over is one at a time per conversation; waiting for the worker
     // is not, so a follow-up reaches Orca while the worker is still busy.
@@ -444,6 +514,8 @@ export class OrcaRuntime {
           context,
           remote: !!orca.environment,
           postElsewhere: settings.postElsewhere,
+          joinChannels: settings.joinChannels,
+          microManager: settings.microManager,
         }),
         title,
         agent: settings.agent,
@@ -588,6 +660,9 @@ export class OrcaRuntime {
     if (message.type === "status") {
       // A message the worker posts while it works; the turn goes on.
       this.update(id, { spoke: true, waiting: undefined });
+      // Its `Join-Channel: <channel link>` line has the agent join a channel.
+      const join = splitJoin(body);
+      if (join.channel || join.invalid) return this.join(id, join);
       // Its `Post-To: <thread link>` line sends it to another thread.
       const post = splitPostTo(body);
       if (post.target || post.invalid) return this.elsewhere(id, post, paths);
@@ -597,6 +672,8 @@ export class OrcaRuntime {
     }
     if (message.type === "worker_done") {
       if (!old) this.update(id, { status: "done", waiting: undefined });
+      // Woken by a reply that needed no answer: nothing is posted.
+      if (this.live.get(id)?.woken && !paths.length && noReply(body)) return;
       await this.say(id, reportText(body || (message.subject ?? ""), message.payload?.outcome), false, paths);
       return;
     }
@@ -787,19 +864,164 @@ export class OrcaRuntime {
   private async elsewhere(id: string, post: PostTo, paths: readonly string[]) {
     const live = this.live.get(id);
     if (!live) return;
-    const why = post.invalid
+    const sentAt = Math.floor(this.now() / 1000) - 5;
+    let why = post.invalid
       ? post.invalid
       : !live.postElsewhere
-        ? "this agent isn't set to post in other threads (its Settings tab, \"Post in other threads\")"
+        ? "this agent isn't set to post in other channels or threads (its Settings tab, \"Post in other channels and threads\")"
         : !this.kit.tools
-          ? "this version of Buzz can't post in other threads"
-          : await this.sendTo(live, post.text, post.target!, post.audience);
+          ? "this version of Buzz can't post in other channels or threads"
+          : (await isDirect(live.agent, post.target!.channel))
+            ? "that is a direct message: workers post only in channels and their threads"
+            : await this.sendTo(live, post.text, post.target!, post.audience);
+    // A micro-manager agent that Buzz refused joins the thread's channel and
+    // tries once more: the refusal is most often a channel it isn't in.
+    let joined = false;
+    if (why && live.microManager && post.target && this.kit.tools && !why.startsWith("that is a direct message")) {
+      joined = !(await this.joinChannel(live, post.target.channel)).why;
+      if (joined) why = await this.sendTo(live, post.text, post.target, post.audience);
+    }
     if (why) {
-      await this.say(id, `_A message for another thread wasn't posted: ${why}._\n\n${post.text}`.trim(), "owner");
+      await this.say(id, `_A message for another channel or thread wasn't posted: ${why}._\n\n${post.text}`.trim(), "owner");
       return;
     }
-    const dropped = paths.length ? " Its files weren't attached: a post in another thread takes text only." : "";
-    await this.say(id, `_Posted in [another thread](${targetLink(post.target!)}).${dropped}_`);
+    const dropped = paths.length ? " Its files weren't attached: a post in another channel or thread takes text only." : "";
+    const first = joined ? `Joined [its channel](${channelLink(post.target!.channel)}) and posted` : "Posted";
+    if (live.microManager) void this.followPost(live.agent, post.target!, post.text, sentAt);
+    const where = post.target!.message ? "another thread" : "another channel";
+    await this.say(id, `_${first} in [${where}](${targetLink(post.target!)}).${dropped}_`);
+  }
+
+  // Followed threads --------------------------------------------------------
+
+  follows(): Follow[] {
+    return Object.values(readJson<Record<string, Follow>>(this.storage, FOLLOWS_KEY, {}));
+  }
+
+  private saveFollows(all: Record<string, Follow>) {
+    const kept = Object.entries(all)
+      .sort(([, a], [, b]) => b.until - a.until)
+      .slice(0, FOLLOW_LIMIT);
+    writeJson(this.storage, FOLLOWS_KEY, Object.fromEntries(kept));
+  }
+
+  /** Follows a thread for a week from now; one already followed keeps the
+   * replies it has been woken for. */
+  private followThread(agent: string, channel: string, root: string) {
+    const all = readJson<Record<string, Follow>>(this.storage, FOLLOWS_KEY, {});
+    const id = followId(agent, channel, root);
+    const now = this.now();
+    all[id] = {
+      agent,
+      channel,
+      root,
+      since: all[id]?.since ?? Math.floor(now / 1000),
+      until: now + FOLLOW_MS,
+      wakes: all[id]?.wakes ?? [],
+    };
+    this.saveFollows(all);
+  }
+
+  /** Follows the thread a `Post-To:` message went to: the thread its link
+   * names, or the one its top-level post begins. */
+  private async followPost(agent: AgentHandle, to: Target, text: string, sentAt: number) {
+    const root = to.message
+      ? await threadRoot(agent, to.channel, to.message)
+      : await ownPost(agent, to.channel, text, sentAt);
+    if (root) this.followThread(agent.key, to.channel, root);
+  }
+
+  /** Reads each followed thread as its agent and wakes the agent there when
+   * someone else has replied. Only for agents with `microManager` on that
+   * this copy of Buzz runs; an ended follow is dropped. One at a time. */
+  async checkFollows(agents: Followers) {
+    if (this.checking) return;
+    this.checking = true;
+    try {
+      for (const follow of this.follows()) {
+        if (this.lifetime.signal.aborted) return;
+        const id = followId(follow.agent, follow.channel, follow.root);
+        const now = this.now();
+        if (follow.until <= now) {
+          this.changeFollow(id, undefined);
+          continue;
+        }
+        if (!agents.enabled(follow.agent)) continue;
+        const handle = agents.handle(follow.agent);
+        if (!handle) continue;
+        const replies = await newReplies(handle, follow);
+        if (!replies.length) continue;
+        const since = Math.max(...replies.map((reply) => reply.created_at));
+        const { recent, allowed } = wakeBudget(follow, now);
+        // Past the day's wakes the replies are passed over, not kept for later.
+        if (!allowed) {
+          this.changeFollow(id, { since, wakes: recent });
+          continue;
+        }
+        try {
+          agents.wake(follow.agent, { channel: follow.channel, root: follow.root, text: wakeText(replies.length) });
+          this.changeFollow(id, { since, wakes: [...recent, now] });
+        } catch {
+          // Buzz isn't running the agent, or its queue is full: next time.
+        }
+      }
+    } finally {
+      this.checking = false;
+    }
+  }
+  private checking = false;
+
+  private changeFollow(id: string, change: Partial<Follow> | undefined) {
+    const all = readJson<Record<string, Follow>>(this.storage, FOLLOWS_KEY, {});
+    if (!all[id]) return;
+    if (change) all[id] = { ...all[id], ...change };
+    else delete all[id];
+    this.saveFollows(all);
+  }
+
+  /** Has the agent join the channel a worker's `Join-Channel:` line names,
+   * and tells the worker's own conversation whether it did, so every join is
+   * on record there. Only when the agent's owner turned `joinChannels` on.
+   * Whatever else the message said is posted here with that line. A refusal,
+   * or a join Buzz doesn't show yet, tags the owner with why. */
+  private async join(id: string, join: Join) {
+    const live = this.live.get(id);
+    if (!live) return;
+    const rest = join.text ? `\n\n${join.text}` : "";
+    const answer = join.invalid
+      ? { why: join.invalid }
+      : !live.joinChannels
+        ? { why: "this agent isn't set to join channels (its Settings tab, \"Join channels\")" }
+        : !this.kit.tools
+          ? { why: "this version of Buzz can't add an agent to a channel" }
+          : await this.joinChannel(live, join.channel!);
+    if (answer.why) {
+      const named = join.channel ? ` [the channel](${channelLink(join.channel)})` : " a channel";
+      await this.say(id, `_I didn't join${named}: ${answer.why}._${rest}`, "owner");
+      return;
+    }
+    await this.say(id, `_Joined [a channel](${channelLink(join.channel!)})._${rest}`);
+  }
+
+  /** Joins `channel` as the agent through Buzz's `channel_join` tool, which
+   * answers `joined <id>` once the channel lists the agent. Resolves with
+   * why it didn't, or with nothing once joined. */
+  private async joinChannel(live: Live, channel: string): Promise<{ why?: string }> {
+    const handler = this.kit.tools!(live.agent, live.conversation);
+    try {
+      const answer = (await handler({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "channel_join", arguments: { channel } },
+      })) as SendAnswer;
+      const failed = sendFailure(answer);
+      if (failed) return { why: failed };
+      const said = answer.result?.content?.[0]?.text?.trim() ?? "";
+      return /^joined\b/i.test(said) ? {} : { why: said.replace(/\.$/, "") || "Buzz didn't say it joined" };
+    } catch (error) {
+      return { why: errorText(error) };
+    }
   }
 
   /** Posts `text` in `to`'s thread through Buzz's `send` tool, which takes a
@@ -813,7 +1035,7 @@ export class OrcaRuntime {
         jsonrpc: "2.0",
         id: 1,
         method: "tools/call",
-        params: { name: "send", arguments: { text, channel: to.channel, reply: to.message, audience } },
+        params: { name: "send", arguments: { text, channel: to.channel, ...(to.message && { reply: to.message }), audience } },
       })) as SendAnswer;
       return sendFailure(answer);
     } catch (error) {
