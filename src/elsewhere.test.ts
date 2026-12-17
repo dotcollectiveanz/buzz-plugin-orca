@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { channelId, channelLink, splitJoin, splitPostTo, target, targetLink } from "./elsewhere";
+import { splitPostTo, target, targetLink } from "./elsewhere";
 
 const CHANNEL = "34163854-64d0-4319-8b93-2aba8d831673";
 const MESSAGE = "a".repeat(64);
@@ -12,18 +12,8 @@ describe("Post-To lines", () => {
     expect(target(`\`${CHANNEL}/${MESSAGE.toUpperCase()}\``)).toEqual({ channel: CHANNEL, message: MESSAGE });
     expect(targetLink({ channel: CHANNEL, message: MESSAGE })).toBe(LINK);
   });
-  it("reads a channel link or ID as that channel's top level", () => {
-    expect(target(`buzz://channel/${CHANNEL}`)).toEqual({ channel: CHANNEL });
-    expect(target(CHANNEL.toUpperCase())).toEqual({ channel: CHANNEL });
-    expect(targetLink({ channel: CHANNEL })).toBe(`buzz://channel/${CHANNEL}`);
-    expect(splitPostTo(`Post-To: buzz://channel/${CHANNEL}\n1.5.0 is out.`)).toEqual({
-      text: "1.5.0 is out.",
-      audience: "everyone",
-      target: { channel: CHANNEL },
-    });
-  });
-  it("takes nothing that isn't a channel or a message in one", () => {
-    expect(target(`${CHANNEL}/`)).toBeUndefined();
+  it("takes nothing that isn't a message in a channel", () => {
+    expect(target(CHANNEL)).toBeUndefined();
     expect(target(`buzz://message?channel=${CHANNEL}`)).toBeUndefined();
     expect(target(`${CHANNEL}/${MESSAGE}/extra`)).toBeUndefined();
     expect(target("#security")).toBeUndefined();
@@ -54,33 +44,5 @@ describe("Post-To lines", () => {
     expect(splitPostTo(`Post-To: ${LINK}\nAudience: owner\nhello`).invalid).toContain("Audience");
     expect(splitPostTo(`Post-To: ${LINK}\n`).invalid).toContain("no text");
     expect(splitPostTo("Post-To: #security\nhello").target).toBeUndefined();
-  });
-});
-
-describe("Join-Channel lines", () => {
-  it("reads a channel link or ID, and nothing else", () => {
-    expect(channelId(`buzz://channel/${CHANNEL}`)).toBe(CHANNEL);
-    expect(channelId(`\`${CHANNEL.toUpperCase()}\``)).toBe(CHANNEL);
-    expect(channelLink(CHANNEL)).toBe(`buzz://channel/${CHANNEL}`);
-    expect(channelId("#buzz")).toBeUndefined();
-    expect(channelId(LINK)).toBeUndefined();
-    expect(channelId(`https://example.com/${CHANNEL}`)).toBeUndefined();
-  });
-  it("leaves a message without the line alone", () => {
-    expect(splitJoin("Found it.")).toEqual({ text: "Found it." });
-    expect(splitJoin(`Like this:\n\`\`\`\nJoin-Channel: ${CHANNEL}\n\`\`\``).channel).toBeUndefined();
-  });
-  it("takes the line out and keeps the rest", () => {
-    expect(splitJoin(`join-channel: buzz://channel/${CHANNEL}\n\nJoining to post the notice.`)).toEqual({
-      text: "Joining to post the notice.",
-      channel: CHANNEL,
-    });
-    expect(splitJoin(`Join-Channel: ${CHANNEL}`)).toEqual({ text: "", channel: CHANNEL });
-  });
-  it("says why a line can't be followed", () => {
-    expect(splitJoin("Join-Channel: #buzz").invalid).toContain("not a channel link or ID");
-    expect(splitJoin(`Join-Channel: ${CHANNEL}\nJoin-Channel: ${CHANNEL}`).invalid).toContain("one Join-Channel line");
-    expect(splitJoin(`Join-Channel: ${CHANNEL}\nPost-To: ${LINK}\nhello`).invalid).toContain("not both");
-    expect(splitJoin("Join-Channel: #buzz").channel).toBeUndefined();
   });
 });
