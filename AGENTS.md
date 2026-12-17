@@ -71,6 +71,10 @@ orchestration workers. Read [README.md](README.md) first.
   level, never a DM by name) and never with files. Every such message leaves one line in the
   worker's own conversation: where it was posted, or, tagging the owner, why it wasn't, with its
   text. A worker's mail decides where the agent speaks, so don't widen this without the same gate.
+- **Dot MCP is the worker's to find.** Every brief carries `DOT_MCP` (`src/spec.ts`): use Dot MCP
+  if the session has its tools, through its workflow commands, and never install or configure it.
+  Follow-ups and answers carry a one-line reminder. The plugin doesn't detect Dot MCP itself (it
+  reads no repository files and has no network), so there is no setting.
 - **Questions go to `questionsTo`, everything else to the owner.** A worker's `question`, and a
   `needs-input` prompt Orca confirms or can't check, are posted through `send` tagging the agent's
   `questionsTo` (`say(…, "question")`). If they can't be tagged (not in the channel, no `kit.tools`),

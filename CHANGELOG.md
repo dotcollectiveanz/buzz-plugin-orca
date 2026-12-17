@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.0 (17 Dec 2026)
+
+- **Workers use Dot MCP when it is there.** Every worker's brief now tells it to use Dot MCP if
+  its session has it (a `dot-mcp` server in the repository's `.mcp.json`): read the project's
+  context and conventions first, then do the work through a Dot MCP workflow command when one
+  fits the request. A command's approval steps come back to the thread as the worker's questions.
+- **Follow-ups and answers say it again.** Each message sent on to a worker reminds it to use Dot
+  MCP if it is available.
+- **Nothing changes without it.** In a repository without Dot MCP the worker carries on as before
+  and doesn't try to set it up. There is no new setting.
+
 ## 1.5.3 (17 Dec 2026)
 
 - **Back to 1.4.0's behaviour.** Everything 1.5.0 to 1.5.2 added is removed: the **Elevated

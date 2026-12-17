@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fakeOrca } from "./fake";
 import { envelope, MISSING, Orca, OrcaError } from "./orca";
 import { config, DEFAULT_CONFIG, hexKey, repoSelector, summary, syncedSettingsSchema, withSyncedSettings } from "./settings";
-import { messageText, placementArgs, taskTitle, workerSpec, workspaceName } from "./spec";
+import { DOT_MCP, followUpText, messageText, placementArgs, taskTitle, workerSpec, workspaceName } from "./spec";
 
 describe("settings", () => {
   it("fills and cleans a saved config", () => {
@@ -97,6 +97,13 @@ describe("spec", () => {
     expect(spec).toContain("Run tests.");
     expect(spec).toContain("Do X");
     expect(spec).toContain("worker_done");
+    expect(spec).toContain(DOT_MCP);
+    expect(spec.indexOf(DOT_MCP)).toBeGreaterThan(spec.indexOf("Do X"));
+  });
+  it("reminds a follow-up to use Dot MCP", () => {
+    const text = followUpText({ request: "And Y", from: "Oscar" });
+    expect(text).toContain("And Y");
+    expect(text).toContain("Use Dot MCP for this if it is available");
   });
 });
 
