@@ -30,6 +30,10 @@ import {
   FOLLOW_LIMIT,
   FOLLOW_MS,
   followId,
+  hourBudget,
+  type Listening,
+  memberChannels,
+  newMessages,
   newReplies,
   noReply,
   ownPost,
@@ -66,6 +70,8 @@ export const MAILBOXES_KEY = "buzz-plugin-orca.mailboxes.v1";
 export const NAMES_KEY = "buzz-plugin-orca.names.v1";
 /** Threads agents follow for replies (`src/follow.ts`). */
 export const FOLLOWS_KEY = "buzz-plugin-orca.follows.v1";
+/** What each agent has heard of the channels it is in (`src/follow.ts`). */
+export const LISTENING_KEY = "buzz-plugin-orca.listening.v1";
 /** Records kept, newest first. */
 const RECORDS_LIMIT = 200;
 /** How long one `check --wait` blocks before it is asked again. */
@@ -150,6 +156,8 @@ type Live = {
 
 /** What the plugin needs of Buzz's `ctx.agents` to follow threads. */
 export type Followers = Readonly<{
+  /** This plugin's agents that this copy of Buzz runs now. */
+  list(): readonly string[];
   /** Whether the agent has `elevated` on now. */
   enabled(agent: string): boolean;
   handle(agent: string): AgentHandle | undefined;
@@ -655,9 +663,20 @@ export class OrcaRuntime {
       this.update(id, { spoke: true, waiting: undefined });
       // Its `Join-Channel: <channel link>` line has the agent join a channel.
       const join = splitJoin(body);
+      const post = splitPostTo(body);
+      // A turn that began with someone's message, not a request, posts only
+      // in its own thread.
+      if (this.live.get(id)?.woken && (join.channel || join.invalid || post.target || post.invalid)) {
+        const rest = join.channel || join.invalid ? join.text : post.text;
+        await this.say(
+          id,
+          `_Nothing was posted or joined elsewhere: this turn began with a message in this thread, not a request, and workers act elsewhere only when a request needs it._${rest ? `\n\n${rest}` : ""}`,
+          "owner",
+        );
+        return;
+      }
       if (join.channel || join.invalid) return this.join(id, join);
       // Its `Post-To: <thread link>` line sends it to another thread.
-      const post = splitPostTo(body);
       if (post.target || post.invalid) return this.elsewhere(id, post, paths);
       const text = body || (message.subject ?? "").trim();
       if (text || paths.length) await this.say(id, text, false, paths);
@@ -931,6 +950,10 @@ export class OrcaRuntime {
     if (this.checking) return;
     this.checking = true;
     try {
+      for (const agent of agents.list()) {
+        if (this.lifetime.signal.aborted) return;
+        await this.checkChannels(agents, agent).catch(() => undefined);
+      }
       for (const follow of this.follows()) {
         if (this.lifetime.signal.aborted) return;
         const id = followId(follow.agent, follow.channel, follow.root);
@@ -963,6 +986,49 @@ export class OrcaRuntime {
     }
   }
   private checking = false;
+
+  /** Reads the channels `agent` is a member of and wakes it in each thread
+   * where someone has written since it last looked. Listening begins when
+   * first read: nothing older wakes it. Past the hour's wakes, or a thread's
+   * day's, messages are passed over, not kept for later. */
+  private async checkChannels(agents: Followers, agent: string) {
+    if (!agents.enabled(agent)) return;
+    const handle = agents.handle(agent);
+    if (!handle) return;
+    const all = readJson<Record<string, Listening>>(this.storage, LISTENING_KEY, {});
+    const heard = all[agent];
+    const now = this.now();
+    const keep = (next: Listening) => {
+      const latest = readJson<Record<string, Listening>>(this.storage, LISTENING_KEY, {});
+      latest[agent] = next;
+      writeJson(this.storage, LISTENING_KEY, latest);
+    };
+    if (!heard) return keep({ since: Math.floor(now / 1000), wakes: [] });
+    const channels = await memberChannels(handle);
+    const { threads, latest } = await newMessages(handle, channels, heard.since);
+    let { recent } = hourBudget(heard, now);
+    for (const thread of threads) {
+      this.followThread(agent, thread.channel, thread.root);
+      const id = followId(agent, thread.channel, thread.root);
+      const follow = this.follows().find((item) => followId(item.agent, item.channel, item.root) === id);
+      if (!follow) continue;
+      const since = Math.max(follow.since, ...thread.messages.map((message) => message.created_at));
+      const day = wakeBudget(follow, now);
+      if (!day.allowed || !hourBudget({ since: heard.since, wakes: recent }, now).allowed) {
+        this.changeFollow(id, { since, wakes: day.recent });
+        continue;
+      }
+      try {
+        agents.wake(agent, { channel: thread.channel, root: thread.root, text: wakeText(thread.messages.length) });
+        recent = [...recent, now];
+        this.changeFollow(id, { since, wakes: [...day.recent, now] });
+      } catch {
+        // Buzz isn't running the agent, or its queue is full: these are passed over.
+        this.changeFollow(id, { since });
+      }
+    }
+    keep({ since: latest, wakes: recent });
+  }
 
   private changeFollow(id: string, change: Partial<Follow> | undefined) {
     const all = readJson<Record<string, Follow>>(this.storage, FOLLOWS_KEY, {});

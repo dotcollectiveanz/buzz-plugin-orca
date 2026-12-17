@@ -38,8 +38,8 @@ export function apply(ctx: Context) {
     ? new OrcaRuntime(agents.harness, orca, globalThis.localStorage, Date.now, files)
     : undefined;
   if (runtime) ctx.effect(() => () => runtime.dispose());
-  // Threads an agent with elevated access follows are read on a timer, and it is
-  // woken where someone else replied. Older hosts have no `wake`: no timer.
+  // The channels an agent with elevated access is in, and the threads it
+  // follows, are read on a timer, and it is woken where someone wrote. Older hosts have no `wake`: no timer.
   const { wake, handle, snapshot } = agents;
   if (runtime && wake && handle && snapshot)
     ctx.effect(() => {
@@ -48,6 +48,10 @@ export function apply(ctx: Context) {
       const timer = setInterval(() => {
         void runtime
           .checkFollows({
+            list: () =>
+              (snapshot.call(agents).running ?? [])
+                .filter((agent) => agent.type.endsWith(`/${TYPE_ID}`))
+                .map((agent) => agent.key),
             enabled: (key) => config(mine(key)?.config).elevated,
             handle: (key) => (mine(key) ? handle.call(agents, key) : undefined),
             wake: (key, to) => wake.call(agents, key, to),

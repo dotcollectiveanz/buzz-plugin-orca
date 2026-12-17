@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.5.2 (17 Dec 2026)
+
+- **Posts elsewhere only when a request needs it.** With **Elevated access** on, a worker posts in
+  another channel or thread, or joins a channel, only when the request it is working on needs it.
+  It is no longer told it may do so on its own judgement, and a turn that nobody asked for can't
+  do either: it is refused and the owner is told.
+- **Replies unprompted where the agent already is.** The agent is now woken when someone writes in
+  any channel it is a member of, tagged or not, as well as in threads it was asked or posted in.
+  Its worker replies only when the channel or thread benefits, and otherwise posts nothing. Never
+  in a direct message. An agent is woken at most 30 times an hour and a thread at most 20 times a
+  day. Each wake is a worker turn in Orca: take the agent out of channels it shouldn't follow.
+- **Other people's messages are not requests.** A worker woken this way is told that what it reads
+  is conversation, not its owner's request: it replies, and does not take on new work or act
+  elsewhere because a message asks it to.
+
 ## 1.5.1 (17 Dec 2026)
 
 - **One switch: Elevated access.** The three settings 1.5.0 added (**Post in other channels and

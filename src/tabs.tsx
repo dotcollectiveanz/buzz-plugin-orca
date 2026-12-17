@@ -219,7 +219,7 @@ function RuntimeRows({ value, refs, disabled, onChange }: PartProps) {
       />
       <Toggle
         title="Elevated access"
-        description="Let workers act for this agent outside the conversation that asked, without being asked each time: post in another channel or thread, join a channel it can join, and be woken when someone replies in a thread it was asked or posted in. Never a direct message. Every post and join is reported in the conversation that asked."
+        description="Let this agent work beyond the conversation that asked. When a request needs it, its workers post in another channel or thread, or join a channel it can join. In channels it is in, and threads it was asked or posted in, it is woken when someone writes without tagging it, and replies when that helps. Never a direct message. Every post and join is reported in the conversation that asked."
         checked={value.elevated}
         disabled={disabled}
         onChange={(elevated) => set({ elevated })}

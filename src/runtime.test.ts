@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { beforeEach } from "vitest";
-import { type Answer, attached, chat, fakeFiles, fakeKit, fakeMedia, fakeOrca, memoryStorage, mention, PNG, profile, relay, TEXT, THREAD } from "./fake";
+import type { RelayEvent } from "./buzz";
+import { AGENT, type Answer, attached, chat, fakeFiles, fakeKit, fakeMedia, fakeOrca, memoryStorage, mention, PNG, profile, relay, TEXT, THREAD } from "./fake";
 import { Orca } from "./orca";
 import { MAILBOXES_KEY, OrcaRuntime, QUIET_MS } from "./runtime";
 
@@ -229,6 +230,7 @@ describe("OrcaRuntime", () => {
     const woken: unknown[] = [];
     let enabled = true;
     const agents = {
+      list: () => [] as string[],
       enabled: () => enabled,
       handle: () => delivery.agent,
       wake: (agent: string, wake: object) => void woken.push({ agent, ...wake }),
@@ -244,13 +246,86 @@ describe("OrcaRuntime", () => {
     now += 60_000;
     await runtime.checkFollows(agents);
     expect(woken).toMatchObject([{ agent: delivery.agent.key, channel: THREAD.channel, root: THREAD.root }]);
-    expect((woken[0] as { text: string }).text).toContain("Someone has replied");
+    expect((woken[0] as { text: string }).text).toContain("Someone has written");
     expect(runtime.follows()[0]).toMatchObject({ since: 2_030, wakes: [now] });
     await runtime.checkFollows(agents);
     expect(woken).toHaveLength(1);
     now += 8 * 24 * 60 * 60_000;
     await runtime.checkFollows(agents);
     expect(runtime.follows()).toEqual([]);
+  });
+
+  it("listens in the channels the agent is in and wakes it per thread, never for a direct message", async () => {
+    const { kit } = fakeKit(THREAD);
+    let now = 5_000_000;
+    const runtime = new OrcaRuntime(kit, new Orca(orcaWith([]).spawn), memoryStorage(), () => now);
+    const woken: { channel: string; root: string; text: string }[] = [];
+    let enabled = true;
+    const agents = {
+      list: () => [AGENT.key],
+      enabled: () => enabled,
+      handle: () => AGENT,
+      wake: (_agent: string, wake: { channel: string; root: string; text: string }) => void woken.push(wake),
+    };
+    const said = (id: string, pubkey: string, at: number, channel: string, tags: string[][] = []): RelayEvent => ({
+      id, pubkey, created_at: at, kind: 9, content: id, tags: [["h", channel], ...tags],
+    });
+    const record = (kind: number, channel: string, tags: string[][]): RelayEvent => ({
+      id: `${kind}${channel}`, pubkey: "relay", created_at: 1, kind, content: "", tags: [["d", channel], ...tags],
+    });
+    relay.events = [
+      record(39002, "sec", [["p", AGENT.pubkey]]),
+      record(39002, "dm1", [["p", AGENT.pubkey]]),
+      record(39000, "sec", [["t", "stream"]]),
+      record(39000, "dm1", [["t", "dm"]]),
+      said("before", "joelpub", 4_990, "sec"),
+    ];
+    // The first read only starts listening: nothing older wakes it.
+    await runtime.checkFollows(agents);
+    expect(woken).toEqual([]);
+    relay.events.push(
+      said("q1", "joelpub", 5_010, "sec"),
+      said("q1-reply", "ericpub", 5_020, "sec", [["e", "q1", "", "reply"]]),
+      said("owner-chat", AGENT.owner, 5_030, "sec"),
+      said("owner-tag", AGENT.owner, 5_031, "sec", [["p", AGENT.pubkey]]),
+      said("mine", AGENT.pubkey, 5_032, "sec"),
+      said("secret", "joelpub", 5_033, "dm1"),
+      said("elsewhere", "joelpub", 5_034, "other"),
+    );
+    enabled = false;
+    await runtime.checkFollows(agents);
+    expect(woken).toEqual([]);
+    enabled = true;
+    now += 60_000;
+    await runtime.checkFollows(agents);
+    expect(woken.map((wake) => [wake.channel, wake.root])).toEqual([["sec", "q1"], ["sec", "owner-chat"]]);
+    expect(woken[0]?.text).toContain("Others have written");
+    expect(woken[1]?.text).toContain("Someone has written");
+    await runtime.checkFollows(agents);
+    expect(woken).toHaveLength(2);
+  });
+
+  it("a woken turn posts only in its own thread", async () => {
+    const link = `buzz://message?channel=7ee63eeb-c706-4941-a343-301288d23c3b&id=${"a".repeat(64)}`;
+    const { spawn } = orcaWith([
+      { result: { messages: [{ id: "s1", type: "status", body: `Post-To: ${link}\nJoel says it shipped.` }, { id: "s2", type: "status", body: "Join-Channel: 7ee63eeb-c706-4941-a343-301288d23c3b" }] } },
+      { result: { messages: [{ id: "m", type: "worker_done", body: "No-Reply" }] } },
+    ]);
+    const { kit, posted, sent, joined } = fakeKit(THREAD);
+    const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
+    const { delivery, working } = mention("unused", { ...CONFIG, elevated: true });
+    await runtime.run({
+      ...delivery,
+      trigger: { type: "plugin", plugin: "orca", channel: THREAD.channel, root: THREAD.root!, text: "Someone has written in this thread.", id: "w".repeat(64), at: 1_000_000 },
+    });
+    await Promise.all(working);
+    expect(sent).toEqual([]);
+    expect(joined).toEqual([]);
+    expect(posted).toHaveLength(2);
+    expect(posted[0]?.text).toContain("Nothing was posted or joined elsewhere");
+    expect(posted[0]?.text).toContain("Joel says it shipped.");
+    expect(posted[0]?.notifyOwner).toBe(true);
+    expect(posted[1]?.text).toContain("Nothing was posted or joined elsewhere");
   });
 
   it("follows nothing without elevated access", async () => {
@@ -336,7 +411,7 @@ describe("OrcaRuntime", () => {
     const spec = calls.find((call) => call.args[1] === "worker-start")!.input;
     expect(spec).toContain("Post-To: <link>");
     expect(spec).toContain("Join-Channel: <link>");
-    expect(spec).toContain("You don't need to be asked");
+    expect(spec).toContain("only when the request in this conversation needs it");
   });
 
   it("still tells the owner when the channel can't be joined", async () => {
@@ -369,7 +444,7 @@ describe("OrcaRuntime", () => {
     expect(joined).toEqual([]);
     expect(sent).toEqual([]);
     expect(posted[0]?.text).toContain("this agent doesn't have elevated access");
-    expect(calls.find((call) => call.args[1] === "worker-start")!.input).not.toContain("You don't need to be asked");
+    expect(calls.find((call) => call.args[1] === "worker-start")!.input).not.toContain("only when the request in this conversation needs it");
   });
 
   it("tells the owner why when Buzz refuses a Post-To message, or its line is wrong", async () => {
