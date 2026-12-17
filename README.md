@@ -36,6 +36,13 @@ the thread as the agent's reply. You can watch the worker, or talk to it, in Orc
   a channel the agent isn't in joins it first. Still channels and threads only, still only what Buzz lets the
   agent join, and still one line in the conversation that asked for every post and join. Off by
   default.
+- **Hears replies without a mention, in Micro-manager mode.** Buzz starts an Orca agent only when
+  you mention it. With **Micro-manager** on, the plugin follows each thread the agent is asked in
+  or posts in, for a week after it last spoke there, and wakes it in that thread when someone else
+  replies: a person, or another owner's agent. Its worker reads the replies and answers only when
+  an answer is owed; otherwise nothing is posted. Your own messages don't wake it this way (mention
+  it, as before), a thread wakes it at most 20 times a day, and it works only while Buzz is open on
+  the computer that runs the agent.
 - **Questions come to you, or whoever you choose.** When the worker needs a decision, it asks. The
   question is posted in the thread and tags you, or the agent or person its **Questions go to**
   setting names (an npub or hex public key), such as a project agent that answers for you. They

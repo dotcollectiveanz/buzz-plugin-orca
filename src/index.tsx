@@ -6,9 +6,11 @@ import type { AgentType, Context } from "./buzz";
 import { OrcaIcon } from "./icon";
 import { Orca } from "./orca";
 import { setReact } from "./react";
+import { FOLLOW_EVERY_MS } from "./follow";
 import { OrcaRuntime } from "./runtime";
 import {
   type Config,
+  config,
   DEFAULT_CONFIG,
   summary,
   syncedSettingsSchema,
@@ -36,6 +38,24 @@ export function apply(ctx: Context) {
     ? new OrcaRuntime(agents.harness, orca, globalThis.localStorage, Date.now, files)
     : undefined;
   if (runtime) ctx.effect(() => () => runtime.dispose());
+  // Threads a Micro-manager agent follows are read on a timer, and it is
+  // woken where someone else replied. Older hosts have no `wake`: no timer.
+  const { wake, handle, snapshot } = agents;
+  if (runtime && wake && handle && snapshot)
+    ctx.effect(() => {
+      const mine = (key: string) =>
+        snapshot.call(agents).running?.find((agent) => agent.key === key && agent.type.endsWith(`/${TYPE_ID}`));
+      const timer = setInterval(() => {
+        void runtime
+          .checkFollows({
+            enabled: (key) => config(mine(key)?.config).microManager,
+            handle: (key) => (mine(key) ? handle.call(agents, key) : undefined),
+            wake: (key, to) => wake.call(agents, key, to),
+          })
+          .catch(() => undefined);
+      }, FOLLOW_EVERY_MS);
+      return () => clearInterval(timer);
+    });
 
   const tabs = runtime ? createTabs({ orca, runtime }) : undefined;
   const type: AgentType<Config> = {

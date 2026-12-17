@@ -67,7 +67,7 @@ const JOIN =
 
 /** What a worker is told when its agent is `microManager`. */
 const MICRO_MANAGER =
-  "- You don't need to be asked before posting in another channel or thread, or joining a channel: do it on your own judgement, wherever the work needs it (chasing an owner in the thread their work lives in, telling a thread an item closed, answering where the question was asked). A `Post-To:` message for a channel the agent isn't in joins it first, so a `Join-Channel:` line is only for joining without posting. Keep each post short and on that channel's or thread's subject, and stay out of ones the work doesn't touch.";
+  "- You don't need to be asked before posting in another channel or thread, or joining a channel: do it on your own judgement, wherever the work needs it (chasing an owner in the thread their work lives in, telling a thread an item closed, answering where the question was asked). A `Post-To:` message for a channel the agent isn't in joins it first, so a `Join-Channel:` line is only for joining without posting. Keep each post short and on that channel's or thread's subject, and stay out of ones the work doesn't touch. A thread you are asked in or post in is followed for a week: when someone else replies there, you are woken in that thread without a mention.";
 
 /** How the worker talks with the Buzz conversation, as Buzz's own Claude
  * agent does with its tools: messages any time, a final reply, questions. */

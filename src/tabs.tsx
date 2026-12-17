@@ -233,7 +233,7 @@ function RuntimeRows({ value, refs, disabled, onChange }: PartProps) {
       />
       <Toggle
         title="Micro-manager"
-        description="Let workers jump into any channel or thread this agent can reach without being asked: both of the above, and a post for a channel it isn't in joins it first. Every post and join is still reported in the conversation that asked."
+        description="Let workers jump into any channel or thread this agent can reach without being asked: both of the above, a post for a channel it isn't in joins it first, and a reply from anyone in a thread it was asked or posted in wakes it there. Every post and join is still reported in the conversation that asked."
         checked={value.microManager}
         disabled={disabled}
         onChange={(microManager) => set({ microManager })}

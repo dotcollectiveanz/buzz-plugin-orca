@@ -14,10 +14,16 @@
   at that channel's top level; a message link still posts in its thread. The setting is now
   **Post in other channels and threads**. Channels and threads only: a direct message is refused
   before anything is sent.
-- **Micro-manager mode.** One new **Micro-manager** setting, off by default and kept on this device, turns on both **Post in
-  other threads** and **Join channels**, tells the worker it may use them without being asked, and
-  has a post for a channel the agent isn't in join it first. Channels and threads only, and every
-  post and join is still reported in the conversation that asked.
+- **Micro-manager mode.** One new **Micro-manager** setting, off by default and kept on this
+  device, turns on both **Post in other channels and threads** and **Join channels**, tells the
+  worker it may use them without being asked, and has a post for a channel the agent isn't in join
+  it first. Channels and threads only, and every post and join is still reported in the
+  conversation that asked.
+- **Replies reach the agent without a mention.** Buzz starts an Orca agent only on its owner's own
+  mention, so a reply from anyone else reached nobody. In Micro-manager mode the plugin follows
+  each thread the agent is asked in or posts in, for a week, and wakes the agent there when someone
+  else replies. The worker answers only when a reply is owed; otherwise nothing is posted. A thread
+  wakes it at most 20 times a day. Works while Buzz is open on the computer that runs the agent.
 
 ## 1.4.0 (16 Dec 2026)
 

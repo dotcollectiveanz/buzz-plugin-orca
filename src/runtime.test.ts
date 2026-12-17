@@ -217,6 +217,76 @@ describe("OrcaRuntime", () => {
     expect(await run(`Join-Channel: ${channel}`, { tools: false })).toContain("this version of Buzz can't add an agent to a channel");
   });
 
+  it("micro-manager: follows the thread it is asked in and wakes the agent when someone else replies", async () => {
+    const { spawn } = orcaWith([{ result: { messages: [{ id: "m", type: "worker_done", body: "On it." }] } }]);
+    const { kit } = fakeKit(THREAD);
+    let now = 2_000_000;
+    const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage(), () => now);
+    const { delivery, working } = mention("chase Joel", { ...CONFIG, microManager: true });
+    await runtime.run(delivery);
+    await Promise.all(working);
+    expect(runtime.follows()).toMatchObject([{ agent: delivery.agent.key, channel: THREAD.channel, root: THREAD.root, since: 2_000, wakes: [] }]);
+    const woken: unknown[] = [];
+    let enabled = true;
+    const agents = {
+      enabled: () => enabled,
+      handle: () => delivery.agent,
+      wake: (agent: string, wake: object) => void woken.push({ agent, ...wake }),
+    };
+    relay.events = [chat("mine", delivery.agent.pubkey, 2_010, "On it."), chat("owner", "ownerpub", 2_020, "thanks")];
+    await runtime.checkFollows(agents);
+    expect(woken).toEqual([]);
+    relay.events.push(chat("joel", "joelpub", 2_030, "Done, released at 3pm."));
+    enabled = false;
+    await runtime.checkFollows(agents);
+    expect(woken).toEqual([]);
+    enabled = true;
+    now += 60_000;
+    await runtime.checkFollows(agents);
+    expect(woken).toMatchObject([{ agent: delivery.agent.key, channel: THREAD.channel, root: THREAD.root }]);
+    expect((woken[0] as { text: string }).text).toContain("Someone has replied");
+    expect(runtime.follows()[0]).toMatchObject({ since: 2_030, wakes: [now] });
+    await runtime.checkFollows(agents);
+    expect(woken).toHaveLength(1);
+    now += 8 * 24 * 60 * 60_000;
+    await runtime.checkFollows(agents);
+    expect(runtime.follows()).toEqual([]);
+  });
+
+  it("follows nothing without micro-manager mode", async () => {
+    const { spawn } = orcaWith([{ result: { messages: [{ id: "m", type: "worker_done", body: "ok" }] } }]);
+    const { kit } = fakeKit(THREAD);
+    const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
+    const { delivery, working } = mention("chase Joel", { ...CONFIG, postElsewhere: true, joinChannels: true });
+    await runtime.run(delivery);
+    await Promise.all(working);
+    expect(runtime.follows()).toEqual([]);
+  });
+
+  it("takes the plugin's wake as a turn, shows the worker the replies, and posts nothing for No-Reply", async () => {
+    const run = async (body: string) => {
+      const { spawn, calls } = orcaWith([{ result: { messages: [{ id: "m", type: "worker_done", body }] } }]);
+      const { kit, posted } = fakeKit(THREAD);
+      const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
+      relay.events = [chat("joel", "joelpub", 990, "Done, released at 3pm.")];
+      const { delivery, working } = mention("unused", { ...CONFIG, microManager: true });
+      await runtime.run({
+        ...delivery,
+        trigger: { type: "plugin", plugin: "orca", channel: THREAD.channel, root: THREAD.root!, text: "Someone has replied in this thread.", id: "w".repeat(64), at: 1_000_000 },
+      });
+      await Promise.all(working);
+      return { posted, spec: calls.find((call) => call.args[1] === "worker-start")!.input, status: runtime.records()[0]?.status };
+    };
+    const quiet = await run("No-Reply");
+    expect(quiet.posted).toEqual([]);
+    expect(quiet.status).toBe("done");
+    expect(quiet.spec).toContain("Someone has replied in this thread.");
+    expect(quiet.spec).toContain("Done, released at 3pm.");
+    expect(quiet.spec).toContain("Buzz's Orca plugin (not a person)");
+    const answered = await run("Thanks Joel, closing #74.");
+    expect(answered.posted.map((post) => post.text)).toEqual(["Thanks Joel, closing #74."]);
+  });
+
   it("posts at a channel's top level for a channel link, and never in a direct message", async () => {
     const channel = "7ee63eeb-c706-4941-a343-301288d23c3b";
     const run = async (dm: boolean) => {
