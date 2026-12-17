@@ -5,6 +5,10 @@
 // Threads only: a target names a message, so nothing is posted at a channel's
 // top level, and Buzz itself refuses a channel the agent isn't in. An agent
 // does this only when its owner turned `postElsewhere` on.
+//
+// A line `Join-Channel: <channel link>` asks the agent to join a channel,
+// through Buzz's `channel_join` tool, when its owner turned `joinChannels` on:
+// Buzz refuses a post in a channel the agent isn't in.
 
 /** A thread in a channel, named by any of its messages. */
 export type Target = Readonly<{ channel: string; message: string }>;
@@ -99,4 +103,58 @@ export function splitPostTo(body: string): PostTo {
             ? "it has no text to post"
             : undefined;
   return { text, audience, ...(invalid ? { invalid } : { target: to! }) };
+}
+
+/** A worker's `Join-Channel:` line: the channel it asks the agent to join. */
+export type Join = Readonly<{
+  /** The message without its `Join-Channel:` line. */
+  text: string;
+  channel?: string;
+  /** Why a `Join-Channel:` line can't be followed. */
+  invalid?: string;
+}>;
+
+const JOIN = /^\s*join-channel:\s*(.*?)\s*$/i;
+
+/** The channel a `Join-Channel:` value names: a `buzz://channel/<id>` link,
+ * as Buzz copies for a channel, or the channel's ID. Never a name: Buzz
+ * joins by ID, and a name could be another channel's. */
+export function channelId(value: string) {
+  const text = unquoted(value);
+  const id = (text.match(/^buzz:\/\/channel\/([^/?#]+)\/?$/i)?.[1] ?? text).toLowerCase();
+  return CHANNEL.test(id) ? id : undefined;
+}
+
+/** A channel's link, as Buzz opens it. */
+export const channelLink = (channel: string) => `buzz://channel/${channel}`;
+
+/** A message's `Join-Channel:` line and what is left without it. Lines
+ * inside fenced code are text. One channel a message, and not beside a
+ * `Post-To:` line: the agent joins first, then posts. */
+export function splitJoin(body: string): Join {
+  const lines = body.split("\n");
+  const found: string[] = [];
+  let fenced = false;
+  const kept = lines.filter((line) => {
+    if (FENCE.test(line)) {
+      fenced = !fenced;
+      return true;
+    }
+    const match = !fenced && line.match(JOIN);
+    if (match) found.push(match[1]!);
+    return !match;
+  });
+  if (!found.length) return { text: body.trim() };
+  const text = kept.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  const channel = found.length === 1 ? channelId(found[0]!) : undefined;
+  const post = splitPostTo(text);
+  const invalid =
+    found.length > 1
+      ? "a message takes one Join-Channel line"
+      : !channel
+        ? "its Join-Channel line is not a channel link or ID (buzz://channel/<channel id>)"
+        : post.target || post.invalid
+          ? "a message takes a Join-Channel line or a Post-To line, not both: join first, then post"
+          : undefined;
+  return { text, ...(invalid ? { invalid } : { channel: channel! }) };
 }

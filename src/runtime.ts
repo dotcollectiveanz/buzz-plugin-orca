@@ -24,7 +24,7 @@ import {
   workspaceDir,
 } from "./attachments";
 import { launchChoice } from "./choices";
-import { type Audience, type PostTo, splitPostTo, type Target, targetLink } from "./elsewhere";
+import { type Audience, channelLink, type Join, type PostTo, splitJoin, splitPostTo, type Target, targetLink } from "./elsewhere";
 import { type Conversation, contextText, names, readConversation } from "./context";
 import { attachedText, saveMedia, unsavedMedia } from "./media";
 import { type Message, type Orca, OrcaError, type Repo } from "./orca";
@@ -127,6 +127,8 @@ type Live = {
   questionsTo?: string;
   /** The agent's workers may post in other threads (`postElsewhere`). */
   postElsewhere?: true;
+  /** The agent's workers may have it join channels (`joinChannels`). */
+  joinChannels?: true;
 };
 /** Whom a post tags: nobody, the agent's owner, or for a worker's question,
  * whoever the agent's `questionsTo` names (the owner when unset). */
@@ -264,6 +266,7 @@ export class OrcaRuntime {
       event,
       ...(settings.questionsTo && { questionsTo: settings.questionsTo }),
       ...(settings.postElsewhere && { postElsewhere: true as const }),
+      ...(settings.joinChannels && { joinChannels: true as const }),
     });
     const resumed = trigger.type === "mention" && "resumed" in trigger && !!trigger.resumed;
     // Handing over is one at a time per conversation; waiting for the worker
@@ -444,6 +447,7 @@ export class OrcaRuntime {
           context,
           remote: !!orca.environment,
           postElsewhere: settings.postElsewhere,
+          joinChannels: settings.joinChannels,
         }),
         title,
         agent: settings.agent,
@@ -588,6 +592,9 @@ export class OrcaRuntime {
     if (message.type === "status") {
       // A message the worker posts while it works; the turn goes on.
       this.update(id, { spoke: true, waiting: undefined });
+      // Its `Join-Channel: <channel link>` line has the agent join a channel.
+      const join = splitJoin(body);
+      if (join.channel || join.invalid) return this.join(id, join);
       // Its `Post-To: <thread link>` line sends it to another thread.
       const post = splitPostTo(body);
       if (post.target || post.invalid) return this.elsewhere(id, post, paths);
@@ -800,6 +807,51 @@ export class OrcaRuntime {
     }
     const dropped = paths.length ? " Its files weren't attached: a post in another thread takes text only." : "";
     await this.say(id, `_Posted in [another thread](${targetLink(post.target!)}).${dropped}_`);
+  }
+
+  /** Has the agent join the channel a worker's `Join-Channel:` line names,
+   * and tells the worker's own conversation whether it did, so every join is
+   * on record there. Only when the agent's owner turned `joinChannels` on.
+   * Whatever else the message said is posted here with that line. A refusal,
+   * or a join Buzz doesn't show yet, tags the owner with why. */
+  private async join(id: string, join: Join) {
+    const live = this.live.get(id);
+    if (!live) return;
+    const rest = join.text ? `\n\n${join.text}` : "";
+    const answer = join.invalid
+      ? { why: join.invalid }
+      : !live.joinChannels
+        ? { why: "this agent isn't set to join channels (its Settings tab, \"Join channels\")" }
+        : !this.kit.tools
+          ? { why: "this version of Buzz can't add an agent to a channel" }
+          : await this.joinChannel(live, join.channel!);
+    if (answer.why) {
+      const named = join.channel ? ` [the channel](${channelLink(join.channel)})` : " a channel";
+      await this.say(id, `_I didn't join${named}: ${answer.why}._${rest}`, "owner");
+      return;
+    }
+    await this.say(id, `_Joined [a channel](${channelLink(join.channel!)})._${rest}`);
+  }
+
+  /** Joins `channel` as the agent through Buzz's `channel_join` tool, which
+   * answers `joined <id>` once the channel lists the agent. Resolves with
+   * why it didn't, or with nothing once joined. */
+  private async joinChannel(live: Live, channel: string): Promise<{ why?: string }> {
+    const handler = this.kit.tools!(live.agent, live.conversation);
+    try {
+      const answer = (await handler({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "channel_join", arguments: { channel } },
+      })) as SendAnswer;
+      const failed = sendFailure(answer);
+      if (failed) return { why: failed };
+      const said = answer.result?.content?.[0]?.text?.trim() ?? "";
+      return /^joined\b/i.test(said) ? {} : { why: said.replace(/\.$/, "") || "Buzz didn't say it joined" };
+    } catch (error) {
+      return { why: errorText(error) };
+    }
   }
 
   /** Posts `text` in `to`'s thread through Buzz's `send` tool, which takes a

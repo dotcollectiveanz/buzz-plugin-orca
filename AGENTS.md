@@ -71,6 +71,13 @@ orchestration workers. Read [README.md](README.md) first.
   level, never a DM by name) and never with files. Every such message leaves one line in the
   worker's own conversation: where it was posted, or, tagging the owner, why it wasn't, with its
   text. A worker's mail decides where the agent speaks, so don't widen this without the same gate.
+- **A worker has the agent join a channel only when the owner allows it.** A `status` whose body
+  has a `Join-Channel: <Buzz channel link>` line (`src/elsewhere.ts`) calls Buzz's `channel_join`
+  tool as the agent. Only with `joinChannels` on (off by default, kept on the device), only from a
+  `status`, one channel a message, by link or ID and never by name, and never beside a `Post-To:`
+  line. Buzz decides whether the agent may join. Every request leaves one line in the worker's own
+  conversation: that it joined, or, tagging the owner, why it didn't. Never add leaving, inviting
+  others or any other channel change this way.
 - **Questions go to `questionsTo`, everything else to the owner.** A worker's `question`, and a
   `needs-input` prompt Orca confirms or can't check, are posted through `send` tagging the agent's
   `questionsTo` (`say(…, "question")`). If they can't be tagged (not in the channel, no `kit.tools`),
@@ -111,7 +118,7 @@ orchestration workers. Read [README.md](README.md) first.
 | `src/ui.tsx` | Buzz-styled controls |
 | `src/buzz.ts` | The Buzz plugin API types this plugin uses |
 | `src/context.ts` | Reads the conversation as the agent: what a worker hasn't seen, with names |
-| `src/elsewhere.ts` | Messages for another thread: `Post-To:` and `Audience:` lines, the thread they name |
+| `src/elsewhere.ts` | Messages for another thread: `Post-To:` and `Audience:` lines, the thread they name; `Join-Channel:` lines |
 | `src/attachments.ts` | Files workers attach: `Attach:` lines, the workspace and media checks |
 | `src/media.ts` | Files people send: their `imeta` tags, saved with `agent.media` for the worker |
 | `src/share.ts` | Share and type changes: `exportShared`, `carry`, `adopt` |

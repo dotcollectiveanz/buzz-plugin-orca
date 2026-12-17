@@ -61,6 +61,10 @@ const NO_ATTACH =
 const POST_TO =
   "- To post in another channel's thread as the agent, send a `status` whose body has a line `Post-To: <link>`, where the link is a Buzz message link in that thread (`buzz://message?channel=<channel id>&id=<message id>`). The line is taken out and the rest is posted in that thread, not here. Write `@name` to tag someone there. Add a line `Audience: agents` for a message meant only for agents. Threads only: no direct messages, no new top-level posts, no files. This conversation is told where it was posted, or why it wasn't.";
 
+/** What a worker is told when its agent may join channels (`joinChannels`). */
+const JOIN =
+  "- To have the agent join a channel, send a `status` whose body has a line `Join-Channel: <link>`, where the link is the channel's Buzz link (`buzz://channel/<channel id>`) or its ID. One channel a message, and not in a message with a `Post-To:` line. Buzz decides whether the agent may join. This conversation is told whether it joined, or why it didn't. Join only a channel the request needs.";
+
 /** How the worker talks with the Buzz conversation, as Buzz's own Claude
  * agent does with its tools: messages any time, a final reply, questions. */
 export const RELAY = [
@@ -88,10 +92,13 @@ export function workerSpec(
     remote?: boolean;
     /** The agent may post in other threads: says how. */
     postElsewhere?: boolean;
+    /** The agent may join channels: says how. */
+    joinChannels?: boolean;
   }>,
 ) {
   const instructions = options.instructions.trim();
-  const relay = options.remote ? RELAY.replace(ATTACH, NO_ATTACH) : RELAY;
+  const told = options.remote ? RELAY.replace(ATTACH, NO_ATTACH) : RELAY;
+  const relay = options.joinChannels ? told.replace("\n- If you need a decision", `\n${JOIN}\n- If you need a decision`) : told;
   return [
     `This Task comes from Buzz, DotCollective's chat: ${options.from ?? "the owner"} asked the Buzz agent "${options.agentName}" in ${options.where}.`,
     instructions && `The agent's standing instructions:\n\n${instructions}`,

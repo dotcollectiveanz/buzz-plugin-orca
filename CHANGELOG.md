@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.5.0 (17 Dec 2026)
+
+- **Join channels.** A worker can have the agent join a channel, by adding a line
+  `Join-Channel: <Buzz channel link>` to a `status` message. Before, an agent could post only in
+  channels someone had already added it to, so a notice for another channel waited on a person.
+- **Off unless you turn it on.** The new **Join channels** setting is off by default and stays on
+  this device. With it off, nothing is joined and the owner is told.
+- **Buzz decides, and it is on record.** Buzz refuses a channel the agent may not join. Each
+  request leaves a line in the worker's own conversation: that it joined, with the channel's link,
+  or why it didn't, tagging the owner. One channel a message, by link or ID, never by name.
+
 ## 1.4.0 (16 Dec 2026)
 
 - **Post in other threads.** A worker can post in another channel's thread as the agent, by adding

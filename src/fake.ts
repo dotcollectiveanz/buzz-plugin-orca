@@ -66,13 +66,15 @@ export type Posted = { text: string; notifyOwner: boolean; conversation: string 
 export type Sent = { args: Record<string, unknown>; files: Record<string, Uint8Array>; conversation?: string };
 
 /** Buzz's harness kit: `reply` posts, and `tools` answers `send` as Buzz
- * does, reading each file it names, or fails with `refuse`. */
+ * does, reading each file it names, and `channel_join`, or fails with
+ * `refuse`; `joinAnswer` is what a join answers instead of `joined <id>`. */
 export function fakeKit(
   conversation: HarnessConversation | undefined,
-  options: Readonly<{ tools?: boolean; refuse?: string }> = {},
+  options: Readonly<{ tools?: boolean; refuse?: string; joinAnswer?: string }> = {},
 ) {
   const posted: Posted[] = [];
   const sent: Sent[] = [];
+  const joined: string[] = [];
   const kit: HarnessKit = {
     conversation: async () => conversation,
     reply: async (_agent, where, text, options) => {
@@ -86,6 +88,13 @@ export function fakeKit(
           id,
           result: { content: [{ type: "text", text: content }], ...(isError && { isError }) },
         });
+        if (params.name === "channel_join") {
+          if (options.refuse) return reply(options.refuse, true);
+          const channel = String(params.arguments.channel);
+          if (options.joinAnswer) return reply(options.joinAnswer);
+          joined.push(channel);
+          return reply(`joined ${channel}`);
+        }
         if (params.name !== "send") return reply(`No tool ${params.name}`, true);
         if (options.refuse) return reply(options.refuse, true);
         const files: Record<string, Uint8Array> = {};
@@ -102,7 +111,7 @@ export function fakeKit(
       },
     }),
   };
-  return { kit, posted, sent };
+  return { kit, posted, sent, joined };
 }
 
 /** The bytes a PNG starts with, and some text. */

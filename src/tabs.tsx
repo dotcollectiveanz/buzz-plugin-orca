@@ -224,6 +224,13 @@ function RuntimeRows({ value, refs, disabled, onChange }: PartProps) {
         disabled={disabled}
         onChange={(postElsewhere) => set({ postElsewhere })}
       />
+      <Toggle
+        title="Join channels"
+        description="Let workers add this agent to a channel it can join. Off: someone in the channel adds it."
+        checked={value.joinChannels}
+        disabled={disabled}
+        onChange={(joinChannels) => set({ joinChannels })}
+      />
     </SettingsGroup>
   );
 }

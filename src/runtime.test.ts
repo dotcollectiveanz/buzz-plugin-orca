@@ -155,6 +155,68 @@ describe("OrcaRuntime", () => {
     expect(spec).toContain("Your messages go only to this conversation.");
   });
 
+  it("joins the channel a Join-Channel line names, and says so here", async () => {
+    const channel = "7ee63eeb-c706-4941-a343-301288d23c3b";
+    const { spawn, calls } = orcaWith([
+      { result: { messages: [{ id: "s1", type: "status", body: `Join-Channel: buzz://channel/${channel}\nJoining to post the notice.` }] } },
+      { result: { messages: [{ id: "m", type: "worker_done", body: "Joined." }] } },
+    ]);
+    const { kit, posted, sent, joined } = fakeKit(THREAD);
+    const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
+    const { delivery, working } = mention("join #buzz", { ...CONFIG, joinChannels: true });
+    await runtime.run(delivery);
+    await Promise.all(working);
+    expect(joined).toEqual([channel]);
+    expect(sent).toEqual([]);
+    expect(posted.map((post) => post.text)).toEqual([`_Joined [a channel](buzz://channel/${channel})._\n\nJoining to post the notice.`, "Joined."]);
+    expect(posted[0]?.notifyOwner).toBe(false);
+    const spec = calls.find((call) => call.args[1] === "worker-start")!.input;
+    expect(spec).toContain("Join-Channel: <link>");
+    expect(spec).not.toContain("Post-To: <link>");
+  });
+
+  it("joins nothing unless the owner turned it on, and tells them", async () => {
+    const channel = "7ee63eeb-c706-4941-a343-301288d23c3b";
+    const { spawn, calls } = orcaWith([
+      { result: { messages: [{ id: "s1", type: "status", body: `Join-Channel: ${channel}` }] } },
+      { result: { messages: [{ id: "m", type: "worker_done", body: "ok" }] } },
+    ]);
+    const { kit, posted, joined } = fakeKit(THREAD);
+    const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
+    const { delivery, working } = mention("join #buzz", { ...CONFIG, postElsewhere: true });
+    await runtime.run(delivery);
+    await Promise.all(working);
+    expect(joined).toEqual([]);
+    expect(posted[0]?.text).toContain("I didn't join [the channel]");
+    expect(posted[0]?.text).toContain("this agent isn't set to join channels");
+    expect(posted[0]?.text).not.toContain("Join-Channel:");
+    expect(posted[0]?.notifyOwner).toBe(true);
+    expect(calls.find((call) => call.args[1] === "worker-start")!.input).not.toContain("Join-Channel");
+  });
+
+  it("tells the owner why when Buzz refuses a join, doesn't show it yet, or the line is wrong", async () => {
+    const channel = "7ee63eeb-c706-4941-a343-301288d23c3b";
+    const run = async (body: string, options: Parameters<typeof fakeKit>[1]) => {
+      const { spawn } = orcaWith([
+        { result: { messages: [{ id: "s1", type: "status", body }] } },
+        { result: { messages: [{ id: "m", type: "worker_done", body: "ok" }] } },
+      ]);
+      const { kit, posted, joined } = fakeKit(THREAD, options);
+      const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
+      const { delivery, working } = mention("join #buzz", { ...CONFIG, joinChannels: true });
+      await runtime.run(delivery);
+      await Promise.all(working);
+      expect(joined).toEqual([]);
+      expect(posted[0]?.notifyOwner).toBe(true);
+      return posted[0]?.text;
+    };
+    expect(await run(`Join-Channel: ${channel}`, { refuse: "That channel is private." })).toContain("I didn't join [the channel]");
+    expect(await run(`Join-Channel: ${channel}`, { refuse: "That channel is private." })).toContain("That channel is private.");
+    expect(await run(`Join-Channel: ${channel}`, { joinAnswer: "The community accepted join but does not show it yet." })).toContain("does not show it yet._");
+    expect(await run("Join-Channel: #buzz\nhello", {})).toContain("I didn't join a channel: its Join-Channel line is not a channel link or ID");
+    expect(await run(`Join-Channel: ${channel}`, { tools: false })).toContain("this version of Buzz can't add an agent to a channel");
+  });
+
   it("tells the owner why when Buzz refuses a Post-To message, or its line is wrong", async () => {
     const link = `buzz://message?channel=34163854-64d0-4319-8b93-2aba8d831673&id=${"a".repeat(64)}`;
     const { spawn } = orcaWith([

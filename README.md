@@ -26,6 +26,10 @@ the thread as the agent's reply. You can watch the worker, or talk to it, in Orc
   `Post-To: <Buzz message link>` to a message, and `@name` tags work there. Threads only: no direct
   messages, no new top-level posts, no files, and only channels the agent is in. The conversation
   that asked is told where each one was posted, or why it wasn't. Off by default.
+- **Joins channels, when you allow it.** With **Join channels** on in the agent's settings, a
+  worker can have the agent join a channel, with a line `Join-Channel: <Buzz channel link>` in a
+  message, so it can then post in that channel's threads. Buzz decides whether it may join. The
+  conversation that asked is told that it joined, or why it didn't. Off by default.
 - **Questions come to you, or whoever you choose.** When the worker needs a decision, it asks. The
   question is posted in the thread and tags you, or the agent or person its **Questions go to**
   setting names (an npub or hex public key), such as a project agent that answers for you. They
@@ -110,7 +114,9 @@ The plugin is an Orca orchestration coordinator. For each conversation it:
    with `Attach: <path>` lines are posted with the message through Buzz's own `send` tool, which
    uploads them as the agent. A `status` with a `Post-To: <Buzz message link>` line is posted in
    that message's thread instead, through the same tool's `channel` and `reply`, when the agent's
-   **Post in other threads** setting is on; the conversation gets one line saying where it went.
+   **Post in other threads** setting is on; the conversation gets one line saying where it went. A
+   `status` with a `Join-Channel: <Buzz channel link>` line has the agent join that channel through
+   Buzz's `channel_join` tool, when its **Join channels** setting is on.
 
 A later message goes to the worker with `orchestration send`, or answers its question with
 `orchestration reply`. Mail the worker sent after the last turn ended is posted first. Each conversation's Run, worker and state are kept in Buzz's local storage.

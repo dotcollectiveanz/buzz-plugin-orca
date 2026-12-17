@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { splitPostTo, target, targetLink } from "./elsewhere";
+import { channelId, channelLink, splitJoin, splitPostTo, target, targetLink } from "./elsewhere";
 
 const CHANNEL = "34163854-64d0-4319-8b93-2aba8d831673";
 const MESSAGE = "a".repeat(64);
@@ -44,5 +44,33 @@ describe("Post-To lines", () => {
     expect(splitPostTo(`Post-To: ${LINK}\nAudience: owner\nhello`).invalid).toContain("Audience");
     expect(splitPostTo(`Post-To: ${LINK}\n`).invalid).toContain("no text");
     expect(splitPostTo("Post-To: #security\nhello").target).toBeUndefined();
+  });
+});
+
+describe("Join-Channel lines", () => {
+  it("reads a channel link or ID, and nothing else", () => {
+    expect(channelId(`buzz://channel/${CHANNEL}`)).toBe(CHANNEL);
+    expect(channelId(`\`${CHANNEL.toUpperCase()}\``)).toBe(CHANNEL);
+    expect(channelLink(CHANNEL)).toBe(`buzz://channel/${CHANNEL}`);
+    expect(channelId("#buzz")).toBeUndefined();
+    expect(channelId(LINK)).toBeUndefined();
+    expect(channelId(`https://example.com/${CHANNEL}`)).toBeUndefined();
+  });
+  it("leaves a message without the line alone", () => {
+    expect(splitJoin("Found it.")).toEqual({ text: "Found it." });
+    expect(splitJoin(`Like this:\n\`\`\`\nJoin-Channel: ${CHANNEL}\n\`\`\``).channel).toBeUndefined();
+  });
+  it("takes the line out and keeps the rest", () => {
+    expect(splitJoin(`join-channel: buzz://channel/${CHANNEL}\n\nJoining to post the notice.`)).toEqual({
+      text: "Joining to post the notice.",
+      channel: CHANNEL,
+    });
+    expect(splitJoin(`Join-Channel: ${CHANNEL}`)).toEqual({ text: "", channel: CHANNEL });
+  });
+  it("says why a line can't be followed", () => {
+    expect(splitJoin("Join-Channel: #buzz").invalid).toContain("not a channel link or ID");
+    expect(splitJoin(`Join-Channel: ${CHANNEL}\nJoin-Channel: ${CHANNEL}`).invalid).toContain("one Join-Channel line");
+    expect(splitJoin(`Join-Channel: ${CHANNEL}\nPost-To: ${LINK}\nhello`).invalid).toContain("not both");
+    expect(splitJoin("Join-Channel: #buzz").channel).toBeUndefined();
   });
 });
