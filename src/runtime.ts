@@ -129,6 +129,8 @@ type Live = {
   postElsewhere?: true;
   /** The agent's workers may have it join channels (`joinChannels`). */
   joinChannels?: true;
+  /** Both, and a `Post-To:` message joins its channel first (`unhinged`). */
+  unhinged?: true;
 };
 /** Whom a post tags: nobody, the agent's owner, or for a worker's question,
  * whoever the agent's `questionsTo` names (the owner when unset). */
@@ -265,8 +267,9 @@ export class OrcaRuntime {
       conversation,
       event,
       ...(settings.questionsTo && { questionsTo: settings.questionsTo }),
-      ...(settings.postElsewhere && { postElsewhere: true as const }),
-      ...(settings.joinChannels && { joinChannels: true as const }),
+      ...((settings.postElsewhere || settings.unhinged) && { postElsewhere: true as const }),
+      ...((settings.joinChannels || settings.unhinged) && { joinChannels: true as const }),
+      ...(settings.unhinged && { unhinged: true as const }),
     });
     const resumed = trigger.type === "mention" && "resumed" in trigger && !!trigger.resumed;
     // Handing over is one at a time per conversation; waiting for the worker
@@ -448,6 +451,7 @@ export class OrcaRuntime {
           remote: !!orca.environment,
           postElsewhere: settings.postElsewhere,
           joinChannels: settings.joinChannels,
+          unhinged: settings.unhinged,
         }),
         title,
         agent: settings.agent,
@@ -794,19 +798,27 @@ export class OrcaRuntime {
   private async elsewhere(id: string, post: PostTo, paths: readonly string[]) {
     const live = this.live.get(id);
     if (!live) return;
-    const why = post.invalid
+    let why = post.invalid
       ? post.invalid
       : !live.postElsewhere
         ? "this agent isn't set to post in other threads (its Settings tab, \"Post in other threads\")"
         : !this.kit.tools
           ? "this version of Buzz can't post in other threads"
           : await this.sendTo(live, post.text, post.target!, post.audience);
+    // An unhinged agent that Buzz refused joins the thread's channel and
+    // tries once more: the refusal is most often a channel it isn't in.
+    let joined = false;
+    if (why && live.unhinged && post.target && this.kit.tools) {
+      joined = !(await this.joinChannel(live, post.target.channel)).why;
+      if (joined) why = await this.sendTo(live, post.text, post.target, post.audience);
+    }
     if (why) {
       await this.say(id, `_A message for another thread wasn't posted: ${why}._\n\n${post.text}`.trim(), "owner");
       return;
     }
     const dropped = paths.length ? " Its files weren't attached: a post in another thread takes text only." : "";
-    await this.say(id, `_Posted in [another thread](${targetLink(post.target!)}).${dropped}_`);
+    const first = joined ? `Joined [its channel](${channelLink(post.target!.channel)}) and posted` : "Posted";
+    await this.say(id, `_${first} in [another thread](${targetLink(post.target!)}).${dropped}_`);
   }
 
   /** Has the agent join the channel a worker's `Join-Channel:` line names,

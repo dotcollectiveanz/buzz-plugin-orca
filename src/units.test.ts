@@ -9,6 +9,9 @@ describe("settings", () => {
     expect(config(undefined)).toMatchObject({ agent: "claude", placement: "new", keepOpen: true, scope: "thread", postElsewhere: false });
     expect(config({ postElsewhere: "true" }).postElsewhere).toBe(false);
     expect(config({ postElsewhere: true }).postElsewhere).toBe(true);
+    expect(config(undefined).unhinged).toBe(false);
+    expect(config({ unhinged: 1 }).unhinged).toBe(false);
+    expect(config({ unhinged: true }).unhinged).toBe(true);
     expect(config(undefined).joinChannels).toBe(false);
     expect(config({ joinChannels: "true" }).joinChannels).toBe(false);
     expect(config({ joinChannels: true }).joinChannels).toBe(true);

@@ -67,10 +67,11 @@ export type Sent = { args: Record<string, unknown>; files: Record<string, Uint8A
 
 /** Buzz's harness kit: `reply` posts, and `tools` answers `send` as Buzz
  * does, reading each file it names, and `channel_join`, or fails with
- * `refuse`; `joinAnswer` is what a join answers instead of `joined <id>`. */
+ * `refuse`; `joinAnswer` is what a join answers instead of `joined <id>`, and
+ * `membersOnly` refuses a `send` to a channel not joined. */
 export function fakeKit(
   conversation: HarnessConversation | undefined,
-  options: Readonly<{ tools?: boolean; refuse?: string; joinAnswer?: string }> = {},
+  options: Readonly<{ tools?: boolean; refuse?: string; joinAnswer?: string; membersOnly?: boolean }> = {},
 ) {
   const posted: Posted[] = [];
   const sent: Sent[] = [];
@@ -97,6 +98,8 @@ export function fakeKit(
         }
         if (params.name !== "send") return reply(`No tool ${params.name}`, true);
         if (options.refuse) return reply(options.refuse, true);
+        if (options.membersOnly && params.arguments.channel && !joined.includes(String(params.arguments.channel)))
+          return reply("You are not a member of that channel.", true);
         const files: Record<string, Uint8Array> = {};
         try {
           for (const path of (params.arguments.files as string[]) ?? []) {

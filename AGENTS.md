@@ -78,6 +78,11 @@ orchestration workers. Read [README.md](README.md) first.
   line. Buzz decides whether the agent may join. Every request leaves one line in the worker's own
   conversation: that it joined, or, tagging the owner, why it didn't. Never add leaving, inviting
   others or any other channel change this way.
+- **Unhinged is those two settings and nothing more.** `unhinged` (off by default, kept on the
+  device) turns on `postElsewhere` and `joinChannels`, adds one line to the worker's brief saying
+  it may use them unasked, and has a refused `Post-To:` message join the thread's channel and try
+  once more. It never lifts a limit: threads only, no files, only from a `status`, and every post
+  and join still leaves its line in the worker's own conversation.
 - **Questions go to `questionsTo`, everything else to the owner.** A worker's `question`, and a
   `needs-input` prompt Orca confirms or can't check, are posted through `send` tagging the agent's
   `questionsTo` (`say(…, "question")`). If they can't be tagged (not in the channel, no `kit.tools`),

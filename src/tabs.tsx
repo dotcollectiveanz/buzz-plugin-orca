@@ -220,16 +220,23 @@ function RuntimeRows({ value, refs, disabled, onChange }: PartProps) {
       <Toggle
         title="Post in other threads"
         description="Let workers post in another channel's thread as this agent. Off: they post only in the conversation that asked."
-        checked={value.postElsewhere}
-        disabled={disabled}
+        checked={value.postElsewhere || value.unhinged}
+        disabled={disabled || value.unhinged}
         onChange={(postElsewhere) => set({ postElsewhere })}
       />
       <Toggle
         title="Join channels"
         description="Let workers add this agent to a channel it can join. Off: someone in the channel adds it."
-        checked={value.joinChannels}
-        disabled={disabled}
+        checked={value.joinChannels || value.unhinged}
+        disabled={disabled || value.unhinged}
         onChange={(joinChannels) => set({ joinChannels })}
+      />
+      <Toggle
+        title="Unhinged"
+        description="Let workers jump into any thread this agent can reach without being asked: both of the above, and a post for a channel it isn't in joins it first. Every post and join is still reported in the conversation that asked."
+        checked={value.unhinged}
+        disabled={disabled}
+        onChange={(unhinged) => set({ unhinged })}
       />
     </SettingsGroup>
   );

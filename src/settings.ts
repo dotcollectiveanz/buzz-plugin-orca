@@ -38,6 +38,10 @@ export type Config = Readonly<{
   /** Let a worker have the agent join a channel, with a `Join-Channel:`
    * line. Off unless the owner turns it on. */
   joinChannels: boolean;
+  /** Both of the above, and a `Post-To:` message for a channel the agent
+   * isn't in joins it first; the worker is told it may do so unasked. Off
+   * unless the owner turns it on. */
+  unhinged: boolean;
 }>;
 
 export const DEFAULT_CONFIG: Config = Object.freeze({
@@ -54,6 +58,7 @@ export const DEFAULT_CONFIG: Config = Object.freeze({
   questionsTo: "",
   postElsewhere: false,
   joinChannels: false,
+  unhinged: false,
 });
 
 const text = (value: unknown, fallback: string) =>
@@ -79,6 +84,7 @@ export const config = (value: unknown): Config => {
     questionsTo: pubkey(text(saved.questionsTo, "")) ?? "",
     postElsewhere: saved.postElsewhere === true,
     joinChannels: saved.joinChannels === true,
+    unhinged: saved.unhinged === true,
   };
 };
 
@@ -134,7 +140,7 @@ export const summary = (value: unknown) => {
 // the type must declare them. Buzz requires every synced value to be text and
 // refuses unknown keys. The host, repository, base branch, keep-open choice,
 // who questions tag and whether workers may post in other threads or join
-// channels stay on this device: a remote server is one this computer's Orca has paired with, and a
+// channels (or both, unhinged) stay on this device: a remote server is one this computer's Orca has paired with, and a
 // repository is that Orca's.
 type SettingsSchema = Readonly<Record<string, "string" | readonly string[]>>;
 export const syncedSettingsSchema = {
