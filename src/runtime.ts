@@ -140,12 +140,9 @@ type Live = {
   event: RelayEvent;
   /** Who a worker's question tags instead of the owner (`questionsTo`). */
   questionsTo?: string;
-  /** The agent's workers may post in other threads (`postElsewhere`). */
-  postElsewhere?: true;
-  /** The agent's workers may have it join channels (`joinChannels`). */
-  joinChannels?: true;
-  /** Both, and a `Post-To:` message joins its channel first (`microManager`). */
-  microManager?: true;
+  /** The agent has elevated access (`elevated`): its workers may post
+   * elsewhere and have it join channels, and its threads are followed. */
+  elevated?: true;
   /** The turn began with the plugin's own wake, not a message: its worker
    * may end with `No-Reply`. */
   woken?: true;
@@ -153,7 +150,7 @@ type Live = {
 
 /** What the plugin needs of Buzz's `ctx.agents` to follow threads. */
 export type Followers = Readonly<{
-  /** Whether the agent has `microManager` on now. */
+  /** Whether the agent has `elevated` on now. */
   enabled(agent: string): boolean;
   handle(agent: string): AgentHandle | undefined;
   wake(agent: string, wake: Readonly<{ channel: string; root: string; text: string }>): void;
@@ -327,13 +324,11 @@ export class OrcaRuntime {
       conversation,
       event,
       ...(settings.questionsTo && { questionsTo: settings.questionsTo }),
-      ...((settings.postElsewhere || settings.microManager) && { postElsewhere: true as const }),
-      ...((settings.joinChannels || settings.microManager) && { joinChannels: true as const }),
-      ...(settings.microManager && { microManager: true as const }),
+      ...(settings.elevated && { elevated: true as const }),
       ...(wake && { woken: true as const }),
     });
     // A thread it is asked in is followed for other people's replies.
-    if (settings.microManager && conversation.root && conversation.where !== "DM")
+    if (settings.elevated && conversation.root && conversation.where !== "DM")
       this.followThread(agent.key, conversation.channel, conversation.root);
     const resumed = trigger.type === "mention" && "resumed" in trigger && !!trigger.resumed;
     // Handing over is one at a time per conversation; waiting for the worker
@@ -513,9 +508,7 @@ export class OrcaRuntime {
           instructions: settings.instructions,
           context,
           remote: !!orca.environment,
-          postElsewhere: settings.postElsewhere,
-          joinChannels: settings.joinChannels,
-          microManager: settings.microManager,
+          elevated: settings.elevated,
         }),
         title,
         agent: settings.agent,
@@ -859,7 +852,7 @@ export class OrcaRuntime {
   /** Posts a worker's `Post-To:` message in the thread it names, as the
    * agent, and tells the worker's own conversation where it went, so every
    * post made elsewhere is on record there. Nothing is posted elsewhere
-   * unless the agent's owner turned `postElsewhere` on, and never with
+   * unless the agent's owner turned `elevated` on, and never with
    * files. A refusal tags the owner with why. */
   private async elsewhere(id: string, post: PostTo, paths: readonly string[]) {
     const live = this.live.get(id);
@@ -867,17 +860,17 @@ export class OrcaRuntime {
     const sentAt = Math.floor(this.now() / 1000) - 5;
     let why = post.invalid
       ? post.invalid
-      : !live.postElsewhere
-        ? "this agent isn't set to post in other channels or threads (its Settings tab, \"Post in other channels and threads\")"
+      : !live.elevated
+        ? "this agent doesn't have elevated access (its Settings tab, \"Elevated access\")"
         : !this.kit.tools
           ? "this version of Buzz can't post in other channels or threads"
           : (await isDirect(live.agent, post.target!.channel))
             ? "that is a direct message: workers post only in channels and their threads"
             : await this.sendTo(live, post.text, post.target!, post.audience);
-    // A micro-manager agent that Buzz refused joins the thread's channel and
+    // An agent Buzz refused joins the thread's channel and
     // tries once more: the refusal is most often a channel it isn't in.
     let joined = false;
-    if (why && live.microManager && post.target && this.kit.tools && !why.startsWith("that is a direct message")) {
+    if (why && live.elevated && post.target && this.kit.tools && !why.startsWith("that is a direct message")) {
       joined = !(await this.joinChannel(live, post.target.channel)).why;
       if (joined) why = await this.sendTo(live, post.text, post.target, post.audience);
     }
@@ -887,7 +880,7 @@ export class OrcaRuntime {
     }
     const dropped = paths.length ? " Its files weren't attached: a post in another channel or thread takes text only." : "";
     const first = joined ? `Joined [its channel](${channelLink(post.target!.channel)}) and posted` : "Posted";
-    if (live.microManager) void this.followPost(live.agent, post.target!, post.text, sentAt);
+    void this.followPost(live.agent, post.target!, post.text, sentAt);
     const where = post.target!.message ? "another thread" : "another channel";
     await this.say(id, `_${first} in [${where}](${targetLink(post.target!)}).${dropped}_`);
   }
@@ -932,7 +925,7 @@ export class OrcaRuntime {
   }
 
   /** Reads each followed thread as its agent and wakes the agent there when
-   * someone else has replied. Only for agents with `microManager` on that
+   * someone else has replied. Only for agents with `elevated` on that
    * this copy of Buzz runs; an ended follow is dropped. One at a time. */
   async checkFollows(agents: Followers) {
     if (this.checking) return;
@@ -981,7 +974,7 @@ export class OrcaRuntime {
 
   /** Has the agent join the channel a worker's `Join-Channel:` line names,
    * and tells the worker's own conversation whether it did, so every join is
-   * on record there. Only when the agent's owner turned `joinChannels` on.
+   * on record there. Only when the agent's owner turned `elevated` on.
    * Whatever else the message said is posted here with that line. A refusal,
    * or a join Buzz doesn't show yet, tags the owner with why. */
   private async join(id: string, join: Join) {
@@ -990,8 +983,8 @@ export class OrcaRuntime {
     const rest = join.text ? `\n\n${join.text}` : "";
     const answer = join.invalid
       ? { why: join.invalid }
-      : !live.joinChannels
-        ? { why: "this agent isn't set to join channels (its Settings tab, \"Join channels\")" }
+      : !live.elevated
+        ? { why: "this agent doesn't have elevated access (its Settings tab, \"Elevated access\")" }
         : !this.kit.tools
           ? { why: "this version of Buzz can't add an agent to a channel" }
           : await this.joinChannel(live, join.channel!);

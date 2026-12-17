@@ -67,24 +67,26 @@ orchestration workers. Read [README.md](README.md) first.
   body has a `Post-To: <Buzz link>` line (`src/elsewhere.ts`) is posted through `send`'s `channel`
   and `reply`, as the agent: under the message a message link names, or at the top level of the
   channel a channel link names. Its text goes as written so `send` resolves `@name` tags, with
-  `Audience: agents` when the worker asks. Only with `postElsewhere` on (off by default, kept on
+  `Audience: agents` when the worker asks. Only with `elevated` on (off by default, kept on
   the device), only from a `status`, never with files, and never in a direct message: the runtime
   reads the channel's record as the agent first (`isDirect`) and refuses a DM. Every such message
   leaves one line in the worker's own conversation: where it was posted, or, tagging the owner,
   why it wasn't, with its text.
 - **A worker has the agent join a channel only when the owner allows it.** A `status` whose body
   has a `Join-Channel: <Buzz channel link>` line (`src/elsewhere.ts`) calls Buzz's `channel_join`
-  tool as the agent. Only with `joinChannels` on (off by default, kept on the device), only from a
+  tool as the agent. Only with `elevated` on (off by default, kept on the device), only from a
   `status`, one channel a message, by link or ID and never by name, and never beside a `Post-To:`
   line. Buzz decides whether the agent may join. Every request leaves one line in the worker's own
   conversation: that it joined, or, tagging the owner, why it didn't. Never add leaving, inviting
   others or any other channel change this way.
-- **Micro-manager mode is those two settings and nothing more.** `microManager` (off by default, kept on the
-  device) turns on `postElsewhere` and `joinChannels`, adds one line to the worker's brief saying
-  it may use them unasked, and has a refused `Post-To:` message join the thread's channel and try
-  once more. It never lifts a limit: channels and threads only, no files, only from a `status`, and every post
-  and join still leaves its line in the worker's own conversation.
-- **Followed threads wake the agent only in Micro-manager mode, and are bounded.** Buzz's kit
+- **Elevated access is one switch, and lifts no limit.** `elevated` (off by default, kept on the
+  device; a saved 1.5.0 `microManager` reads as it, the two narrower 1.5.0 settings do not) is the
+  only setting that lets a worker act outside its own conversation: `Post-To:`, `Join-Channel:`,
+  a refused `Post-To:` message joining the thread's channel and trying once more, the brief's line
+  that it may do these unasked, and followed threads. Don't split it into separate switches again
+  or add a second way in. The limits stay: channels and threads only, no files, only from a
+  `status`, and every post and join still leaves its line in the worker's own conversation.
+- **Followed threads wake the agent only with elevated access, and are bounded.** Buzz's kit
   admits only the owner's mentions, so `src/follow.ts` keeps the threads an agent was asked in or
   posted in (`FOLLOWS_KEY`), `index.tsx` reads them on a timer under `ctx.effect`, and
   `runtime.checkFollows` wakes the agent with `ctx.agents.wake` where someone else replied. Never

@@ -1,6 +1,6 @@
 // Threads an agent follows: ones it was asked in or posted in. Buzz starts an
 // agent of this type only on its owner's own mention, or one they attested,
-// so a reply from anyone else reaches nobody. With `microManager` on, the
+// so a reply from anyone else reaches nobody. With `elevated` on, the
 // plugin reads each followed thread as the agent and, when someone else has
 // replied, wakes the agent there with Buzz's `Agents.wake`: a local wake,
 // never a message. Bounded on purpose: a thread is followed for a week after

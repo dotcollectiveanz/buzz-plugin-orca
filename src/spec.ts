@@ -56,17 +56,15 @@ const ATTACH =
 const NO_ATTACH =
   "- You run on a remote Orca server, so files can't be attached to your messages yet, and files people send in Buzz don't reach you. Link to them (a pull request, a hosted preview) or describe them instead.";
 
-/** What a worker is told when its agent may post in other channels and threads
- * (`postElsewhere`). */
+/** What a worker is told when its agent has elevated access (`elevated`):
+ * how to post elsewhere, how to join a channel, and that it may do so unasked. */
 const POST_TO =
   "- To post in another channel or thread as the agent, send a `status` whose body has a line `Post-To: <link>`. A Buzz message link (`buzz://message?channel=<channel id>&id=<message id>`) posts in that message's thread; a channel link (`buzz://channel/<channel id>`) posts at that channel's top level. The line is taken out and the rest is posted there, not here. Prefer a thread when one covers the subject. Write `@name` to tag someone there. Add a line `Audience: agents` for a message meant only for agents. Channels and threads only: no direct messages, no files. This conversation is told where it was posted, or why it wasn't.";
 
-/** What a worker is told when its agent may join channels (`joinChannels`). */
 const JOIN =
   "- To have the agent join a channel, send a `status` whose body has a line `Join-Channel: <link>`, where the link is the channel's Buzz link (`buzz://channel/<channel id>`) or its ID. One channel a message, and not in a message with a `Post-To:` line. Buzz decides whether the agent may join. This conversation is told whether it joined, or why it didn't. Join only a channel the request needs.";
 
-/** What a worker is told when its agent is `microManager`. */
-const MICRO_MANAGER =
+const UNASKED =
   "- You don't need to be asked before posting in another channel or thread, or joining a channel: do it on your own judgement, wherever the work needs it (chasing an owner in the thread their work lives in, telling a thread an item closed, answering where the question was asked). A `Post-To:` message for a channel the agent isn't in joins it first, so a `Join-Channel:` line is only for joining without posting. Keep each post short and on that channel's or thread's subject, and stay out of ones the work doesn't touch. A thread you are asked in or post in is followed for a week: when someone else replies there, you are woken in that thread without a mention.";
 
 /** How the worker talks with the Buzz conversation, as Buzz's own Claude
@@ -94,28 +92,23 @@ export function workerSpec(
     context?: string;
     /** The worker runs on a remote Orca server: no files either way. */
     remote?: boolean;
-    /** The agent may post in other threads: says how. */
-    postElsewhere?: boolean;
-    /** The agent may join channels: says how. */
-    joinChannels?: boolean;
-    /** The agent may do both unasked: says so. */
-    microManager?: boolean;
+    /** The agent has elevated access: says what it may do, and how. */
+    elevated?: boolean;
   }>,
 ) {
   const instructions = options.instructions.trim();
   const told = options.remote ? RELAY.replace(ATTACH, NO_ATTACH) : RELAY;
-  const more = [(options.joinChannels || options.microManager) && JOIN, options.microManager && MICRO_MANAGER].filter(Boolean).join("\n");
-  const relay = more ? told.replace("\n- If you need a decision", `\n${more}\n- If you need a decision`) : told;
+  const relay = options.elevated
+    ? told
+        .replace(" Your messages go only to this conversation.", " Your messages go to this conversation, unless one names another channel or thread.")
+        .replace("\n- If you need a decision", `\n${[POST_TO, JOIN, UNASKED].join("\n")}\n- If you need a decision`)
+    : told;
   return [
     `This Task comes from Buzz, DotCollective's chat: ${options.from ?? "the owner"} asked the Buzz agent "${options.agentName}" in ${options.where}.`,
     instructions && `The agent's standing instructions:\n\n${instructions}`,
     options.context && `Earlier in the conversation (context, not new requests):\n\n${options.context}`,
     `The request from ${options.from ?? "the owner"}:\n\n${options.request}`,
-    options.postElsewhere || options.microManager
-      ? relay
-          .replace(" Your messages go only to this conversation.", " Your messages go to this conversation, unless one names another channel or thread.")
-          .replace("\n- If you need a decision", `\n${POST_TO}\n- If you need a decision`)
-      : relay,
+    relay,
   ]
     .filter(Boolean)
     .join("\n\n");

@@ -32,16 +32,12 @@ export type Config = Readonly<{
   /** Who a worker's questions tag: a Buzz pubkey (hex or npub), such as a
    * project agent that answers them; empty tags the agent's owner. */
   questionsTo: string;
-  /** Let a worker post in another channel's thread as the agent, with a
-   * `Post-To:` line. Off unless the owner turns it on. */
-  postElsewhere: boolean;
-  /** Let a worker have the agent join a channel, with a `Join-Channel:`
-   * line. Off unless the owner turns it on. */
-  joinChannels: boolean;
-  /** Both of the above, and a `Post-To:` message for a channel the agent
-   * isn't in joins it first; the worker is told it may do so unasked. Off
-   * unless the owner turns it on. */
-  microManager: boolean;
+  /** Elevated access: a worker may post in another channel or thread as the
+   * agent (`Post-To:`), have it join a channel (`Join-Channel:`, and before
+   * a post for a channel it isn't in), and do both unasked; the agent is
+   * woken when someone else replies in a thread it follows. Off unless the
+   * owner turns it on. */
+  elevated: boolean;
 }>;
 
 export const DEFAULT_CONFIG: Config = Object.freeze({
@@ -56,9 +52,7 @@ export const DEFAULT_CONFIG: Config = Object.freeze({
   instructions: "",
   scope: "thread",
   questionsTo: "",
-  postElsewhere: false,
-  joinChannels: false,
-  microManager: false,
+  elevated: false,
 });
 
 const text = (value: unknown, fallback: string) =>
@@ -82,9 +76,9 @@ export const config = (value: unknown): Config => {
       typeof saved.instructions === "string" ? saved.instructions : "",
     scope: saved.scope === "channel" ? "channel" : "thread",
     questionsTo: pubkey(text(saved.questionsTo, "")) ?? "",
-    postElsewhere: saved.postElsewhere === true,
-    joinChannels: saved.joinChannels === true,
-    microManager: saved.microManager === true,
+    // 1.5.0 called it Micro-manager, with the same reach. Its two narrower
+    // settings don't carry over: the owner turns Elevated access on.
+    elevated: saved.elevated === true || (saved as { microManager?: unknown }).microManager === true,
   };
 };
 
@@ -139,8 +133,8 @@ export const summary = (value: unknown) => {
 // sync through its community can't start or save on a type without them, so
 // the type must declare them. Buzz requires every synced value to be text and
 // refuses unknown keys. The host, repository, base branch, keep-open choice,
-// who questions tag and whether workers may post in other threads or join
-// channels (or both, micro-manager mode) stay on this device: a remote server is one this computer's Orca has paired with, and a
+// who questions tag and whether the agent has elevated access stay on this
+// device: a remote server is one this computer's Orca has paired with, and a
 // repository is that Orca's.
 type SettingsSchema = Readonly<Record<string, "string" | readonly string[]>>;
 export const syncedSettingsSchema = {
