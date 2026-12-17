@@ -63,47 +63,14 @@ orchestration workers. Read [README.md](README.md) first.
   resolved, is read: a worker's mail decides what is uploaded. Text sent this way has `@` escaped
   outside code, as `send` would resolve it as a mention. Anything refused, or a `send` that fails,
   falls back to `kit.reply` with a note naming each file and why.
-- **A worker posts in another channel or thread only when the owner allows it.** A `status` whose
-  body has a `Post-To: <Buzz link>` line (`src/elsewhere.ts`) is posted through `send`'s `channel`
-  and `reply`, as the agent: under the message a message link names, or at the top level of the
-  channel a channel link names. Its text goes as written so `send` resolves `@name` tags, with
-  `Audience: agents` when the worker asks. Only with `elevated` on (off by default, kept on
-  the device), only from a `status`, never with files, and never in a direct message: the runtime
-  reads the channel's record as the agent first (`isDirect`) and refuses a DM. Every such message
-  leaves one line in the worker's own conversation: where it was posted, or, tagging the owner,
-  why it wasn't, with its text.
-- **A worker has the agent join a channel only when the owner allows it.** A `status` whose body
-  has a `Join-Channel: <Buzz channel link>` line (`src/elsewhere.ts`) calls Buzz's `channel_join`
-  tool as the agent. Only with `elevated` on (off by default, kept on the device), only from a
-  `status`, one channel a message, by link or ID and never by name, and never beside a `Post-To:`
-  line. Buzz decides whether the agent may join. Every request leaves one line in the worker's own
-  conversation: that it joined, or, tagging the owner, why it didn't. Never add leaving, inviting
-  others or any other channel change this way.
-- **Elevated access is one switch, and lifts no limit.** `elevated` (off by default, kept on the
-  device; a saved 1.5.0 `microManager` reads as it, the two narrower 1.5.0 settings do not) is the
-  only setting that lets a worker act outside its own conversation: `Post-To:`, `Join-Channel:`,
-  a refused `Post-To:` message joining the thread's channel and trying once more, and listening.
-  Don't split it into separate switches again or add a second way in. The limits stay: channels
-  and threads only, no files, only from a `status`, and every post and join still leaves its line
-  in the worker's own conversation.
-- **Elsewhere only on a request; unprompted only where the agent already is.** A worker posts in
-  another channel or thread, or joins a channel, only when the request it is working on needs it:
-  the brief says so (`WHEN` in `src/spec.ts`), and a turn that began with the plugin's wake is
-  refused both by the runtime (`woken`), whatever its mail says. Unprompted replies happen only in
-  a wake's own thread.
-- **Listening wakes the agent only with elevated access, and is bounded.** Buzz's kit admits only
-  the owner's mentions, so `src/follow.ts` reads, as the agent, the channels it is a member of
-  (`memberChannels`: never a DM, a workflow or system channel, or one whose record it can't read)
-  and the threads it was asked in or posted in (`FOLLOWS_KEY`). `index.tsx` runs
-  `runtime.checkFollows` on a timer under `ctx.effect`, which wakes the agent with
-  `ctx.agents.wake` in each thread where someone wrote. Never wake on the agent's own messages or
-  on a mention Buzz already delivers (its owner's, or its owner's other agents'). Listening
-  starts from when a channel is first read: nothing older wakes it. Keep the bounds:
-  `WAKES_A_DAY` per thread, `WAKES_AN_HOUR` per agent, `CHANNEL_LIMIT` channels, `FOLLOW_MS`
-  and `FOLLOW_LIMIT` for followed threads; messages past a bound are passed over, not queued. A
-  wake is a turn with no author (`wakeAnchor`). Its brief says what others wrote is conversation,
-  not the owner's request, and its worker may end with `No-Reply`, which posts nothing. The
-  plugin never posts for a wake itself.
+- **A worker posts in another thread only when the owner allows it.** A `status` whose body has a
+  `Post-To: <Buzz message link>` line (`src/elsewhere.ts`) is posted in that message's thread
+  through `send`'s `channel` and `reply`, as the agent, with its text as written so `send` resolves
+  `@name` tags, and `Audience: agents` when the worker asks. Only with `postElsewhere` on (off by
+  default, kept on the device), only from a `status`, always under a message (never a channel's top
+  level, never a DM by name) and never with files. Every such message leaves one line in the
+  worker's own conversation: where it was posted, or, tagging the owner, why it wasn't, with its
+  text. A worker's mail decides where the agent speaks, so don't widen this without the same gate.
 - **Questions go to `questionsTo`, everything else to the owner.** A worker's `question`, and a
   `needs-input` prompt Orca confirms or can't check, are posted through `send` tagging the agent's
   `questionsTo` (`say(…, "question")`). If they can't be tagged (not in the channel, no `kit.tools`),
@@ -144,13 +111,12 @@ orchestration workers. Read [README.md](README.md) first.
 | `src/ui.tsx` | Buzz-styled controls |
 | `src/buzz.ts` | The Buzz plugin API types this plugin uses |
 | `src/context.ts` | Reads the conversation as the agent: what a worker hasn't seen, with names |
-| `src/elsewhere.ts` | Messages for another channel or thread: `Post-To:` and `Audience:` lines, where they name; `Join-Channel:` lines |
+| `src/elsewhere.ts` | Messages for another thread: `Post-To:` and `Audience:` lines, the thread they name |
 | `src/attachments.ts` | Files workers attach: `Attach:` lines, the workspace and media checks |
 | `src/media.ts` | Files people send: their `imeta` tags, saved with `agent.media` for the worker |
 | `src/share.ts` | Share and type changes: `exportShared`, `carry`, `adopt` |
 | `src/choices.ts` | Model and thinking rules shared by the menus and the runtime (`launchChoice`) |
 | `src/catalog.ts` | GENERATED by `npm run catalog` from the installed Orca: its agents, models and efforts |
-| `src/follow.ts` | Where an agent listens: its channels and followed threads, what counts as new, the wake's text, the bounds |
 | `src/fake.ts` | Test doubles: a fake `orca`, a fake harness kit with `send`, fake files and media, memory storage |
 
 ## Checks

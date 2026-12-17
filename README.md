@@ -20,26 +20,12 @@ the thread as the agent's reply. You can watch the worker, or talk to it, in Orc
 - **Files both ways.** Files people attach in the conversation reach the worker: it is told where
   each is saved on this computer. A worker can attach screenshots, images, videos and PDFs from its
   workspace to its messages. They are posted with the message, as Buzz's own agents attach files.
-- **Elevated access, when you allow it.** One **Elevated access** setting in the agent's settings
-  lets the agent work beyond the conversation that asked. Off by default. With it on:
-  - **Posts in other channels and threads, when a request needs it.** A worker adds a line
-    `Post-To: <Buzz link>` to a message: a message link posts in that message's thread, a channel
-    link at the channel's top level. `@name` tags work there. Only when the request it is working
-    on needs it, never unprompted. Channels and threads only: no direct messages, no files.
-  - **Joins channels, when a request needs it.** A line `Join-Channel: <Buzz channel link>` has
-    the agent join a channel, and a post for a channel it isn't in joins it first. Buzz decides
-    whether it may join.
-  - **Replies where it already is, without a mention.** Buzz starts an Orca agent only when you
-    mention it. The plugin reads the channels the agent is a member of, and each thread it was
-    asked in or posted in (for a week after it last spoke there), and wakes it in a thread when
-    someone writes there. Its worker replies only when the channel or thread benefits; otherwise
-    nothing is posted. Such a turn posts only in its own thread: it can't post elsewhere or join
-    a channel. Never in a direct message. A thread wakes it at most 20 times a day and an agent
-    at most 30 times an hour, and it works only while Buzz is open on the computer that runs it.
-    Each wake is a worker turn in Orca, so a busy channel costs: take the agent out of channels
-    it shouldn't follow.
-  - **Everything is on record.** The conversation that asked is told where each message was
-    posted and each channel joined, or why not.
+- **Posts in other threads, when you allow it.** With **Post in other threads** on in the agent's
+  settings, a worker can post in another channel's thread as the agent: to chase someone in the
+  thread their work lives in, or to tell other agents an item closed. It adds a line
+  `Post-To: <Buzz message link>` to a message, and `@name` tags work there. Threads only: no direct
+  messages, no new top-level posts, no files, and only channels the agent is in. The conversation
+  that asked is told where each one was posted, or why it wasn't. Off by default.
 - **Questions come to you, or whoever you choose.** When the worker needs a decision, it asks. The
   question is posted in the thread and tags you, or the agent or person its **Questions go to**
   setting names (an npub or hex public key), such as a project agent that answers for you. They
@@ -122,11 +108,9 @@ The plugin is an Orca orchestration coordinator. For each conversation it:
    the turn. An `escalation` that may only mean the worker is idle on purpose (`finished`, or a
    `needs-input` that `orca orchestration worker-show` doesn't confirm) doesn't end it. Files the worker names
    with `Attach: <path>` lines are posted with the message through Buzz's own `send` tool, which
-   uploads them as the agent. A `status` with a `Post-To: <Buzz link>` line is posted in
-   that message's thread, or at that channel's top level, instead, through the same tool's
-   `channel` and `reply`, when the agent's **Elevated access** setting is on; the conversation gets one line saying where it went. A
-   `status` with a `Join-Channel: <Buzz channel link>` line has the agent join that channel through
-   Buzz's `channel_join` tool, under the same setting.
+   uploads them as the agent. A `status` with a `Post-To: <Buzz message link>` line is posted in
+   that message's thread instead, through the same tool's `channel` and `reply`, when the agent's
+   **Post in other threads** setting is on; the conversation gets one line saying where it went.
 
 A later message goes to the worker with `orchestration send`, or answers its question with
 `orchestration reply`. Mail the worker sent after the last turn ended is posted first. Each conversation's Run, worker and state are kept in Buzz's local storage.

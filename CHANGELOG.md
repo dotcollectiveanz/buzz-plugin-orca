@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.5.3 (17 Dec 2026)
+
+- **Back to 1.4.0's behaviour.** Everything 1.5.0 to 1.5.2 added is removed: the **Elevated
+  access** setting, posting at a channel's top level, joining channels, and waking the agent when
+  someone writes without mentioning it. An agent runs only when its owner mentions it, as before.
+- **One setting again: Post in other threads.** As in 1.4.0, off by default: with it on, a worker
+  can post in another channel's thread with a `Post-To:` line. Threads only, no files, and only
+  channels the agent is already in.
+- **Turn it back on if you use it.** **Elevated access** does not carry over to **Post in other
+  threads**: check the setting after updating, and turn it on again if you use it.
+
 ## 1.5.2 (17 Dec 2026)
 
 - **Posts elsewhere only when a request needs it.** With **Elevated access** on, a worker posts in

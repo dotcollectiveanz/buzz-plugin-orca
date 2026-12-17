@@ -97,15 +97,9 @@ export async function readConversation(
     )
     .sort((a, b) => a.created_at - b.created_at)
     .slice(-CONTEXT_LIMIT);
-  const named = await names(agent, [...new Set([event.pubkey, ...messages.map((item) => item.pubkey)])].filter(Boolean));
+  const named = await names(agent, [...new Set([event.pubkey, ...messages.map((item) => item.pubkey)])]);
   const nameOf = (pubkey: string) =>
-    named.get(pubkey) ??
-    (pubkey === agent.owner
-      ? "the owner"
-      : // A plugin's wake has no author: nobody wrote it.
-        pubkey
-        ? `${pubkey.slice(0, 8)}…`
-        : "Buzz's Orca plugin (not a person)");
+    named.get(pubkey) ?? (pubkey === agent.owner ? "the owner" : `${pubkey.slice(0, 8)}…`);
   const requestFiles = mediaRefs(event);
   return {
     messages: messages
