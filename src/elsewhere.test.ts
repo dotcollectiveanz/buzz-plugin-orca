@@ -12,8 +12,18 @@ describe("Post-To lines", () => {
     expect(target(`\`${CHANNEL}/${MESSAGE.toUpperCase()}\``)).toEqual({ channel: CHANNEL, message: MESSAGE });
     expect(targetLink({ channel: CHANNEL, message: MESSAGE })).toBe(LINK);
   });
-  it("takes nothing that isn't a message in a channel", () => {
-    expect(target(CHANNEL)).toBeUndefined();
+  it("reads a channel link or ID as that channel's top level", () => {
+    expect(target(`buzz://channel/${CHANNEL}`)).toEqual({ channel: CHANNEL });
+    expect(target(CHANNEL.toUpperCase())).toEqual({ channel: CHANNEL });
+    expect(targetLink({ channel: CHANNEL })).toBe(`buzz://channel/${CHANNEL}`);
+    expect(splitPostTo(`Post-To: buzz://channel/${CHANNEL}\n1.5.0 is out.`)).toEqual({
+      text: "1.5.0 is out.",
+      audience: "everyone",
+      target: { channel: CHANNEL },
+    });
+  });
+  it("takes nothing that isn't a channel or a message in one", () => {
+    expect(target(`${CHANNEL}/`)).toBeUndefined();
     expect(target(`buzz://message?channel=${CHANNEL}`)).toBeUndefined();
     expect(target(`${CHANNEL}/${MESSAGE}/extra`)).toBeUndefined();
     expect(target("#security")).toBeUndefined();

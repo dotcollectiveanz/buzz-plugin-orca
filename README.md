@@ -20,19 +20,20 @@ the thread as the agent's reply. You can watch the worker, or talk to it, in Orc
 - **Files both ways.** Files people attach in the conversation reach the worker: it is told where
   each is saved on this computer. A worker can attach screenshots, images, videos and PDFs from its
   workspace to its messages. They are posted with the message, as Buzz's own agents attach files.
-- **Posts in other threads, when you allow it.** With **Post in other threads** on in the agent's
-  settings, a worker can post in another channel's thread as the agent: to chase someone in the
-  thread their work lives in, or to tell other agents an item closed. It adds a line
-  `Post-To: <Buzz message link>` to a message, and `@name` tags work there. Threads only: no direct
-  messages, no new top-level posts, no files, and only channels the agent is in. The conversation
-  that asked is told where each one was posted, or why it wasn't. Off by default.
+- **Posts in other channels and threads, when you allow it.** With **Post in other channels and
+  threads** on in the agent's settings, a worker can post elsewhere as the agent: to chase someone
+  in the thread their work lives in, or to tell a channel an item closed. It adds a line
+  `Post-To: <Buzz link>` to a message: a message link posts in that message's thread, a channel
+  link at the channel's top level. `@name` tags work there. Channels and threads only: no direct
+  messages, no files, and only channels the agent is in. The conversation that asked is told where
+  each one was posted, or why it wasn't. Off by default.
 - **Joins channels, when you allow it.** With **Join channels** on in the agent's settings, a
   worker can have the agent join a channel, with a line `Join-Channel: <Buzz channel link>` in a
   message, so it can then post in that channel's threads. Buzz decides whether it may join. The
   conversation that asked is told that it joined, or why it didn't. Off by default.
 - **Micro-manager mode, when you want it.** One **Micro-manager** setting turns on both of the above and tells
   workers they may jump into a thread without being asked, wherever the work needs it. A post for
-  a channel the agent isn't in joins it first. Still threads only, still only what Buzz lets the
+  a channel the agent isn't in joins it first. Still channels and threads only, still only what Buzz lets the
   agent join, and still one line in the conversation that asked for every post and join. Off by
   default.
 - **Questions come to you, or whoever you choose.** When the worker needs a decision, it asks. The
@@ -117,9 +118,9 @@ The plugin is an Orca orchestration coordinator. For each conversation it:
    the turn. An `escalation` that may only mean the worker is idle on purpose (`finished`, or a
    `needs-input` that `orca orchestration worker-show` doesn't confirm) doesn't end it. Files the worker names
    with `Attach: <path>` lines are posted with the message through Buzz's own `send` tool, which
-   uploads them as the agent. A `status` with a `Post-To: <Buzz message link>` line is posted in
-   that message's thread instead, through the same tool's `channel` and `reply`, when the agent's
-   **Post in other threads** setting is on; the conversation gets one line saying where it went. A
+   uploads them as the agent. A `status` with a `Post-To: <Buzz link>` line is posted in
+   that message's thread, or at that channel's top level, instead, through the same tool's
+   `channel` and `reply`, when the agent's **Post in other channels and threads** setting is on; the conversation gets one line saying where it went. A
    `status` with a `Join-Channel: <Buzz channel link>` line has the agent join that channel through
    Buzz's `channel_join` tool, when its **Join channels** setting is on.
 

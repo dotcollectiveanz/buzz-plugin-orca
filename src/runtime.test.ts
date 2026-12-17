@@ -146,7 +146,7 @@ describe("OrcaRuntime", () => {
     await runtime.run(delivery);
     await Promise.all(working);
     expect(sent).toEqual([]);
-    expect(posted[0]?.text).toContain("wasn't posted: this agent isn't set to post in other threads");
+    expect(posted[0]?.text).toContain("wasn't posted: this agent isn't set to post in other channels or threads");
     expect(posted[0]?.text).toContain("hello there");
     expect(posted[0]?.text).not.toContain("Post-To:");
     expect(posted[0]?.notifyOwner).toBe(true);
@@ -215,6 +215,32 @@ describe("OrcaRuntime", () => {
     expect(await run(`Join-Channel: ${channel}`, { joinAnswer: "The community accepted join but does not show it yet." })).toContain("does not show it yet._");
     expect(await run("Join-Channel: #buzz\nhello", {})).toContain("I didn't join a channel: its Join-Channel line is not a channel link or ID");
     expect(await run(`Join-Channel: ${channel}`, { tools: false })).toContain("this version of Buzz can't add an agent to a channel");
+  });
+
+  it("posts at a channel's top level for a channel link, and never in a direct message", async () => {
+    const channel = "7ee63eeb-c706-4941-a343-301288d23c3b";
+    const run = async (dm: boolean) => {
+      const { spawn } = orcaWith([
+        { result: { messages: [{ id: "s1", type: "status", body: `Post-To: buzz://channel/${channel}\n1.5.0 is out.` }] } },
+        { result: { messages: [{ id: "m", type: "worker_done", body: "ok" }] } },
+      ]);
+      relay.events = dm ? [{ id: "c", pubkey: "x", created_at: 1, kind: 39000, content: "", tags: [["d", channel], ["t", "dm"]] }] : [];
+      const { kit, posted, sent, joined } = fakeKit(THREAD, { membersOnly: dm });
+      const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
+      const { delivery, working } = mention("tell #buzz", { ...CONFIG, microManager: true });
+      await runtime.run(delivery);
+      await Promise.all(working);
+      relay.events = [];
+      return { posted, sent, joined };
+    };
+    const open = await run(false);
+    expect(open.sent.map((item) => item.args)).toEqual([{ text: "1.5.0 is out.", channel, audience: "everyone" }]);
+    expect(open.posted[0]?.text).toBe(`_Posted in [another channel](buzz://channel/${channel})._`);
+    const direct = await run(true);
+    expect(direct.sent).toEqual([]);
+    expect(direct.joined).toEqual([]);
+    expect(direct.posted[0]?.text).toContain("wasn't posted: that is a direct message");
+    expect(direct.posted[0]?.notifyOwner).toBe(true);
   });
 
   it("micro-manager: joins the thread's channel when Buzz refuses the post, then posts", async () => {

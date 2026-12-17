@@ -157,6 +157,18 @@ const sendFailure = (answer: SendAnswer | undefined) => {
   return undefined;
 };
 
+/** Whether `channel` is a direct message, read as the agent from the
+ * channel's own record (kind 39000, `t` = `dm`). False when the agent can't
+ * see the channel: Buzz then decides. */
+async function isDirect(agent: AgentHandle, channel: string) {
+  const read = agent
+    .query([{ kinds: [39000], "#d": [channel], limit: 1 }])
+    .catch(() => [] as RelayEvent[]);
+  const wait = new Promise<RelayEvent[]>((resolve) => setTimeout(() => resolve([]), 4_000));
+  const found = await Promise.race([read, wait]);
+  return found.some((event) => event.tags.some((tag) => tag[0] === "t" && tag[1] === "dm"));
+}
+
 function readJson<T>(storage: Storage | undefined, key: string, fallback: T): T {
   try {
     const raw = storage?.getItem(key);
@@ -801,24 +813,27 @@ export class OrcaRuntime {
     let why = post.invalid
       ? post.invalid
       : !live.postElsewhere
-        ? "this agent isn't set to post in other threads (its Settings tab, \"Post in other threads\")"
+        ? "this agent isn't set to post in other channels or threads (its Settings tab, \"Post in other channels and threads\")"
         : !this.kit.tools
-          ? "this version of Buzz can't post in other threads"
-          : await this.sendTo(live, post.text, post.target!, post.audience);
+          ? "this version of Buzz can't post in other channels or threads"
+          : (await isDirect(live.agent, post.target!.channel))
+            ? "that is a direct message: workers post only in channels and their threads"
+            : await this.sendTo(live, post.text, post.target!, post.audience);
     // A micro-manager agent that Buzz refused joins the thread's channel and
     // tries once more: the refusal is most often a channel it isn't in.
     let joined = false;
-    if (why && live.microManager && post.target && this.kit.tools) {
+    if (why && live.microManager && post.target && this.kit.tools && !why.startsWith("that is a direct message")) {
       joined = !(await this.joinChannel(live, post.target.channel)).why;
       if (joined) why = await this.sendTo(live, post.text, post.target, post.audience);
     }
     if (why) {
-      await this.say(id, `_A message for another thread wasn't posted: ${why}._\n\n${post.text}`.trim(), "owner");
+      await this.say(id, `_A message for another channel or thread wasn't posted: ${why}._\n\n${post.text}`.trim(), "owner");
       return;
     }
-    const dropped = paths.length ? " Its files weren't attached: a post in another thread takes text only." : "";
+    const dropped = paths.length ? " Its files weren't attached: a post in another channel or thread takes text only." : "";
     const first = joined ? `Joined [its channel](${channelLink(post.target!.channel)}) and posted` : "Posted";
-    await this.say(id, `_${first} in [another thread](${targetLink(post.target!)}).${dropped}_`);
+    const where = post.target!.message ? "another thread" : "another channel";
+    await this.say(id, `_${first} in [${where}](${targetLink(post.target!)}).${dropped}_`);
   }
 
   /** Has the agent join the channel a worker's `Join-Channel:` line names,
@@ -877,7 +892,7 @@ export class OrcaRuntime {
         jsonrpc: "2.0",
         id: 1,
         method: "tools/call",
-        params: { name: "send", arguments: { text, channel: to.channel, reply: to.message, audience } },
+        params: { name: "send", arguments: { text, channel: to.channel, ...(to.message && { reply: to.message }), audience } },
       })) as SendAnswer;
       return sendFailure(answer);
     } catch (error) {
