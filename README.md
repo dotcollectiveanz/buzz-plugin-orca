@@ -21,19 +21,23 @@ the thread as the agent's reply. You can watch the worker, or talk to it, in Orc
   each is saved on this computer. A worker can attach screenshots, images, videos and PDFs from its
   workspace to its messages. They are posted with the message, as Buzz's own agents attach files.
 - **Elevated access, when you allow it.** One **Elevated access** setting in the agent's settings
-  lets its workers act for it outside the conversation that asked, without being asked each time.
-  Off by default. With it on:
-  - **Posts in other channels and threads.** A worker adds a line `Post-To: <Buzz link>` to a
-    message: a message link posts in that message's thread, a channel link at the channel's top
-    level. `@name` tags work there. Channels and threads only: no direct messages, no files.
-  - **Joins channels.** A line `Join-Channel: <Buzz channel link>` has the agent join a channel,
-    and a post for a channel it isn't in joins it first. Buzz decides whether it may join.
-  - **Hears replies without a mention.** Buzz starts an Orca agent only when you mention it. The
-    plugin follows each thread the agent is asked in or posts in, for a week after it last spoke
-    there, and wakes it in that thread when someone else replies: a person, or another owner's
-    agent. Its worker answers only when an answer is owed; otherwise nothing is posted. Your own
-    messages don't wake it this way (mention it, as before), a thread wakes it at most 20 times a
-    day, and it works only while Buzz is open on the computer that runs the agent.
+  lets the agent work beyond the conversation that asked. Off by default. With it on:
+  - **Posts in other channels and threads, when a request needs it.** A worker adds a line
+    `Post-To: <Buzz link>` to a message: a message link posts in that message's thread, a channel
+    link at the channel's top level. `@name` tags work there. Only when the request it is working
+    on needs it, never unprompted. Channels and threads only: no direct messages, no files.
+  - **Joins channels, when a request needs it.** A line `Join-Channel: <Buzz channel link>` has
+    the agent join a channel, and a post for a channel it isn't in joins it first. Buzz decides
+    whether it may join.
+  - **Replies where it already is, without a mention.** Buzz starts an Orca agent only when you
+    mention it. The plugin reads the channels the agent is a member of, and each thread it was
+    asked in or posted in (for a week after it last spoke there), and wakes it in a thread when
+    someone writes there. Its worker replies only when the channel or thread benefits; otherwise
+    nothing is posted. Such a turn posts only in its own thread: it can't post elsewhere or join
+    a channel. Never in a direct message. A thread wakes it at most 20 times a day and an agent
+    at most 30 times an hour, and it works only while Buzz is open on the computer that runs it.
+    Each wake is a worker turn in Orca, so a busy channel costs: take the agent out of channels
+    it shouldn't follow.
   - **Everything is on record.** The conversation that asked is told where each message was
     posted and each channel joined, or why not.
 - **Questions come to you, or whoever you choose.** When the worker needs a decision, it asks. The
