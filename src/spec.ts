@@ -61,6 +61,14 @@ const NO_ATTACH =
 const POST_TO =
   "- To post in another channel's thread as the agent, send a `status` whose body has a line `Post-To: <link>`, where the link is a Buzz message link in that thread (`buzz://message?channel=<channel id>&id=<message id>`). The line is taken out and the rest is posted in that thread, not here. Write `@name` to tag someone there. Add a line `Audience: agents` for a message meant only for agents. Threads only: no direct messages, no new top-level posts, no files. This conversation is told where it was posted, or why it wasn't.";
 
+/** What every worker is told about Dot MCP, DotCollective's own MCP server:
+ * use it when this session has it, and carry on without it otherwise. */
+export const DOT_MCP =
+  "Use Dot MCP if it is available. Dot MCP is DotCollective's MCP server for project work. It is available when its tools (such as `get_project_context`, `get_conventions` and `run_command`) are in your tool list, which a `dot-mcp` server in the repository's `.mcp.json` provides. If it is, read the project's context and conventions through it first, then, when a Dot MCP workflow command fits the request (`list_commands` lists them; `suggest_next` suggests one), do the work through it rather than ad hoc, and follow what it says. Where a command says to ask the engineer or wait for an approval, `ask` the coordinator as below. If Dot MCP isn't available, carry on without it: don't install or configure it.";
+
+/** The reminder a follow-up or an answer carries. */
+const DOT_MCP_AGAIN = "Use Dot MCP for this if it is available, as your brief says.";
+
 /** How the worker talks with the Buzz conversation, as Buzz's own Claude
  * agent does with its tools: messages any time, a final reply, questions. */
 export const RELAY = [
@@ -97,6 +105,7 @@ export function workerSpec(
     instructions && `The agent's standing instructions:\n\n${instructions}`,
     options.context && `Earlier in the conversation (context, not new requests):\n\n${options.context}`,
     `The request from ${options.from ?? "the owner"}:\n\n${options.request}`,
+    DOT_MCP,
     options.postElsewhere
       ? relay
           .replace(" Your messages go only to this conversation.", " Your messages go to this conversation, unless one names another thread.")
@@ -114,6 +123,7 @@ export function followUpText(
   return [
     options.context && `Said in the conversation since your last message (context, not new requests):\n\n${options.context}`,
     `New message from ${options.from}:\n\n${options.request || "(no text)"}`,
+    DOT_MCP_AGAIN,
     "Reply as before: `status` messages while you work if useful, and `worker_done` with your reply.",
   ]
     .filter(Boolean)

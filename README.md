@@ -26,6 +26,10 @@ the thread as the agent's reply. You can watch the worker, or talk to it, in Orc
   `Post-To: <Buzz message link>` to a message, and `@name` tags work there. Threads only: no direct
   messages, no new top-level posts, no files, and only channels the agent is in. The conversation
   that asked is told where each one was posted, or why it wasn't. Off by default.
+- **Uses Dot MCP when the project has it.** Workers are told to use Dot MCP when their session
+  has it (a `dot-mcp` server in the repository's `.mcp.json`): its project context, conventions
+  and workflow commands, with a command's approval steps asked in the thread. Follow-ups and
+  answers remind them. Without Dot MCP, nothing changes.
 - **Questions come to you, or whoever you choose.** When the worker needs a decision, it asks. The
   question is posted in the thread and tags you, or the agent or person its **Questions go to**
   setting names (an npub or hex public key), such as a project agent that answers for you. They
