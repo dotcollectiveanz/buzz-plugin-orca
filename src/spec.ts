@@ -65,8 +65,8 @@ const POST_TO =
 const JOIN =
   "- To have the agent join a channel, send a `status` whose body has a line `Join-Channel: <link>`, where the link is the channel's Buzz link (`buzz://channel/<channel id>`) or its ID. One channel a message, and not in a message with a `Post-To:` line. Buzz decides whether the agent may join. This conversation is told whether it joined, or why it didn't. Join only a channel the request needs.";
 
-/** What a worker is told when its agent is `unhinged`. */
-const UNHINGED =
+/** What a worker is told when its agent is `microManager`. */
+const MICRO_MANAGER =
   "- You don't need to be asked before posting in another thread or joining a channel: do it on your own judgement, wherever the work needs it (chasing an owner in the thread their work lives in, telling a thread an item closed, answering where the question was asked). A `Post-To:` message for a channel the agent isn't in joins it first, so a `Join-Channel:` line is only for joining without posting. Keep each post short and on that thread's subject, and stay out of threads the work doesn't touch.";
 
 /** How the worker talks with the Buzz conversation, as Buzz's own Claude
@@ -99,19 +99,19 @@ export function workerSpec(
     /** The agent may join channels: says how. */
     joinChannels?: boolean;
     /** The agent may do both unasked: says so. */
-    unhinged?: boolean;
+    microManager?: boolean;
   }>,
 ) {
   const instructions = options.instructions.trim();
   const told = options.remote ? RELAY.replace(ATTACH, NO_ATTACH) : RELAY;
-  const more = [(options.joinChannels || options.unhinged) && JOIN, options.unhinged && UNHINGED].filter(Boolean).join("\n");
+  const more = [(options.joinChannels || options.microManager) && JOIN, options.microManager && MICRO_MANAGER].filter(Boolean).join("\n");
   const relay = more ? told.replace("\n- If you need a decision", `\n${more}\n- If you need a decision`) : told;
   return [
     `This Task comes from Buzz, DotCollective's chat: ${options.from ?? "the owner"} asked the Buzz agent "${options.agentName}" in ${options.where}.`,
     instructions && `The agent's standing instructions:\n\n${instructions}`,
     options.context && `Earlier in the conversation (context, not new requests):\n\n${options.context}`,
     `The request from ${options.from ?? "the owner"}:\n\n${options.request}`,
-    options.postElsewhere || options.unhinged
+    options.postElsewhere || options.microManager
       ? relay
           .replace(" Your messages go only to this conversation.", " Your messages go to this conversation, unless one names another thread.")
           .replace("\n- If you need a decision", `\n${POST_TO}\n- If you need a decision`)

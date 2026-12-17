@@ -129,8 +129,8 @@ type Live = {
   postElsewhere?: true;
   /** The agent's workers may have it join channels (`joinChannels`). */
   joinChannels?: true;
-  /** Both, and a `Post-To:` message joins its channel first (`unhinged`). */
-  unhinged?: true;
+  /** Both, and a `Post-To:` message joins its channel first (`microManager`). */
+  microManager?: true;
 };
 /** Whom a post tags: nobody, the agent's owner, or for a worker's question,
  * whoever the agent's `questionsTo` names (the owner when unset). */
@@ -267,9 +267,9 @@ export class OrcaRuntime {
       conversation,
       event,
       ...(settings.questionsTo && { questionsTo: settings.questionsTo }),
-      ...((settings.postElsewhere || settings.unhinged) && { postElsewhere: true as const }),
-      ...((settings.joinChannels || settings.unhinged) && { joinChannels: true as const }),
-      ...(settings.unhinged && { unhinged: true as const }),
+      ...((settings.postElsewhere || settings.microManager) && { postElsewhere: true as const }),
+      ...((settings.joinChannels || settings.microManager) && { joinChannels: true as const }),
+      ...(settings.microManager && { microManager: true as const }),
     });
     const resumed = trigger.type === "mention" && "resumed" in trigger && !!trigger.resumed;
     // Handing over is one at a time per conversation; waiting for the worker
@@ -451,7 +451,7 @@ export class OrcaRuntime {
           remote: !!orca.environment,
           postElsewhere: settings.postElsewhere,
           joinChannels: settings.joinChannels,
-          unhinged: settings.unhinged,
+          microManager: settings.microManager,
         }),
         title,
         agent: settings.agent,
@@ -805,10 +805,10 @@ export class OrcaRuntime {
         : !this.kit.tools
           ? "this version of Buzz can't post in other threads"
           : await this.sendTo(live, post.text, post.target!, post.audience);
-    // An unhinged agent that Buzz refused joins the thread's channel and
+    // A micro-manager agent that Buzz refused joins the thread's channel and
     // tries once more: the refusal is most often a channel it isn't in.
     let joined = false;
-    if (why && live.unhinged && post.target && this.kit.tools) {
+    if (why && live.microManager && post.target && this.kit.tools) {
       joined = !(await this.joinChannel(live, post.target.channel)).why;
       if (joined) why = await this.sendTo(live, post.text, post.target, post.audience);
     }

@@ -217,7 +217,7 @@ describe("OrcaRuntime", () => {
     expect(await run(`Join-Channel: ${channel}`, { tools: false })).toContain("this version of Buzz can't add an agent to a channel");
   });
 
-  it("unhinged: joins the thread's channel when Buzz refuses the post, then posts", async () => {
+  it("micro-manager: joins the thread's channel when Buzz refuses the post, then posts", async () => {
     const channel = "7ee63eeb-c706-4941-a343-301288d23c3b";
     const link = `buzz://message?channel=${channel}&id=${"a".repeat(64)}`;
     const { spawn, calls } = orcaWith([
@@ -226,7 +226,7 @@ describe("OrcaRuntime", () => {
     ]);
     const { kit, posted, sent, joined } = fakeKit(THREAD, { membersOnly: true });
     const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
-    const { delivery, working } = mention("tell #buzz", { ...CONFIG, unhinged: true });
+    const { delivery, working } = mention("tell #buzz", { ...CONFIG, microManager: true });
     await runtime.run(delivery);
     await Promise.all(working);
     expect(joined).toEqual([channel]);
@@ -243,7 +243,7 @@ describe("OrcaRuntime", () => {
     expect(spec).toContain("You don't need to be asked");
   });
 
-  it("unhinged: still tells the owner when the channel can't be joined", async () => {
+  it("micro-manager: still tells the owner when the channel can't be joined", async () => {
     const link = `buzz://message?channel=7ee63eeb-c706-4941-a343-301288d23c3b&id=${"a".repeat(64)}`;
     const { spawn } = orcaWith([
       { result: { messages: [{ id: "s1", type: "status", body: `Post-To: ${link}\nhello` }] } },
@@ -251,7 +251,7 @@ describe("OrcaRuntime", () => {
     ]);
     const { kit, posted, sent } = fakeKit(THREAD, { refuse: "That channel is private." });
     const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
-    const { delivery, working } = mention("tell #buzz", { ...CONFIG, unhinged: true });
+    const { delivery, working } = mention("tell #buzz", { ...CONFIG, microManager: true });
     await runtime.run(delivery);
     await Promise.all(working);
     expect(sent).toEqual([]);
@@ -259,7 +259,7 @@ describe("OrcaRuntime", () => {
     expect(posted[0]?.notifyOwner).toBe(true);
   });
 
-  it("without unhinged, a refused post joins nothing", async () => {
+  it("without micro-manager mode, a refused post joins nothing", async () => {
     const link = `buzz://message?channel=7ee63eeb-c706-4941-a343-301288d23c3b&id=${"a".repeat(64)}`;
     const { spawn, calls } = orcaWith([
       { result: { messages: [{ id: "s1", type: "status", body: `Post-To: ${link}\nhello` }] } },

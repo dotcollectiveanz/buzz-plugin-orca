@@ -10,7 +10,7 @@
 - **Buzz decides, and it is on record.** Buzz refuses a channel the agent may not join. Each
   request leaves a line in the worker's own conversation: that it joined, with the channel's link,
   or why it didn't, tagging the owner. One channel a message, by link or ID, never by name.
-- **Unhinged.** One new setting, off by default and kept on this device, turns on both **Post in
+- **Micro-manager mode.** One new **Micro-manager** setting, off by default and kept on this device, turns on both **Post in
   other threads** and **Join channels**, tells the worker it may use them without being asked, and
   has a post for a channel the agent isn't in join it first. Threads only, as before, and every
   post and join is still reported in the conversation that asked.

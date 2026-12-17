@@ -30,7 +30,7 @@ the thread as the agent's reply. You can watch the worker, or talk to it, in Orc
   worker can have the agent join a channel, with a line `Join-Channel: <Buzz channel link>` in a
   message, so it can then post in that channel's threads. Buzz decides whether it may join. The
   conversation that asked is told that it joined, or why it didn't. Off by default.
-- **Unhinged, when you want it.** One **Unhinged** setting turns on both of the above and tells
+- **Micro-manager mode, when you want it.** One **Micro-manager** setting turns on both of the above and tells
   workers they may jump into a thread without being asked, wherever the work needs it. A post for
   a channel the agent isn't in joins it first. Still threads only, still only what Buzz lets the
   agent join, and still one line in the conversation that asked for every post and join. Off by
