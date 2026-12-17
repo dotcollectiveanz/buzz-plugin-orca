@@ -20,29 +20,22 @@ the thread as the agent's reply. You can watch the worker, or talk to it, in Orc
 - **Files both ways.** Files people attach in the conversation reach the worker: it is told where
   each is saved on this computer. A worker can attach screenshots, images, videos and PDFs from its
   workspace to its messages. They are posted with the message, as Buzz's own agents attach files.
-- **Posts in other channels and threads, when you allow it.** With **Post in other channels and
-  threads** on in the agent's settings, a worker can post elsewhere as the agent: to chase someone
-  in the thread their work lives in, or to tell a channel an item closed. It adds a line
-  `Post-To: <Buzz link>` to a message: a message link posts in that message's thread, a channel
-  link at the channel's top level. `@name` tags work there. Channels and threads only: no direct
-  messages, no files, and only channels the agent is in. The conversation that asked is told where
-  each one was posted, or why it wasn't. Off by default.
-- **Joins channels, when you allow it.** With **Join channels** on in the agent's settings, a
-  worker can have the agent join a channel, with a line `Join-Channel: <Buzz channel link>` in a
-  message, so it can then post in that channel's threads. Buzz decides whether it may join. The
-  conversation that asked is told that it joined, or why it didn't. Off by default.
-- **Micro-manager mode, when you want it.** One **Micro-manager** setting turns on both of the above and tells
-  workers they may jump into a thread without being asked, wherever the work needs it. A post for
-  a channel the agent isn't in joins it first. Still channels and threads only, still only what Buzz lets the
-  agent join, and still one line in the conversation that asked for every post and join. Off by
-  default.
-- **Hears replies without a mention, in Micro-manager mode.** Buzz starts an Orca agent only when
-  you mention it. With **Micro-manager** on, the plugin follows each thread the agent is asked in
-  or posts in, for a week after it last spoke there, and wakes it in that thread when someone else
-  replies: a person, or another owner's agent. Its worker reads the replies and answers only when
-  an answer is owed; otherwise nothing is posted. Your own messages don't wake it this way (mention
-  it, as before), a thread wakes it at most 20 times a day, and it works only while Buzz is open on
-  the computer that runs the agent.
+- **Elevated access, when you allow it.** One **Elevated access** setting in the agent's settings
+  lets its workers act for it outside the conversation that asked, without being asked each time.
+  Off by default. With it on:
+  - **Posts in other channels and threads.** A worker adds a line `Post-To: <Buzz link>` to a
+    message: a message link posts in that message's thread, a channel link at the channel's top
+    level. `@name` tags work there. Channels and threads only: no direct messages, no files.
+  - **Joins channels.** A line `Join-Channel: <Buzz channel link>` has the agent join a channel,
+    and a post for a channel it isn't in joins it first. Buzz decides whether it may join.
+  - **Hears replies without a mention.** Buzz starts an Orca agent only when you mention it. The
+    plugin follows each thread the agent is asked in or posts in, for a week after it last spoke
+    there, and wakes it in that thread when someone else replies: a person, or another owner's
+    agent. Its worker answers only when an answer is owed; otherwise nothing is posted. Your own
+    messages don't wake it this way (mention it, as before), a thread wakes it at most 20 times a
+    day, and it works only while Buzz is open on the computer that runs the agent.
+  - **Everything is on record.** The conversation that asked is told where each message was
+    posted and each channel joined, or why not.
 - **Questions come to you, or whoever you choose.** When the worker needs a decision, it asks. The
   question is posted in the thread and tags you, or the agent or person its **Questions go to**
   setting names (an npub or hex public key), such as a project agent that answers for you. They
@@ -127,9 +120,9 @@ The plugin is an Orca orchestration coordinator. For each conversation it:
    with `Attach: <path>` lines are posted with the message through Buzz's own `send` tool, which
    uploads them as the agent. A `status` with a `Post-To: <Buzz link>` line is posted in
    that message's thread, or at that channel's top level, instead, through the same tool's
-   `channel` and `reply`, when the agent's **Post in other channels and threads** setting is on; the conversation gets one line saying where it went. A
+   `channel` and `reply`, when the agent's **Elevated access** setting is on; the conversation gets one line saying where it went. A
    `status` with a `Join-Channel: <Buzz channel link>` line has the agent join that channel through
-   Buzz's `channel_join` tool, when its **Join channels** setting is on.
+   Buzz's `channel_join` tool, under the same setting.
 
 A later message goes to the worker with `orchestration send`, or answers its question with
 `orchestration reply`. Mail the worker sent after the last turn ended is posted first. Each conversation's Run, worker and state are kept in Buzz's local storage.

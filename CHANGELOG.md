@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.1 (17 Dec 2026)
+
+- **One switch: Elevated access.** The three settings 1.5.0 added (**Post in other channels and
+  threads**, **Join channels** and **Micro-manager**) are now one, **Elevated access**. On, an
+  agent's workers can post in another channel or thread, join a channel, do both without being
+  asked, and the agent is woken when someone else replies in a thread it follows. Off, none of it.
+- **Your setting carries over.** An agent with **Micro-manager** on has **Elevated access** on. One
+  that had only **Post in other channels and threads** or **Join channels** on starts with it off:
+  turn it on in the agent's Settings tab.
+
 ## 1.5.0 (17 Dec 2026)
 
 - **Join channels.** A worker can have the agent join a channel, by adding a line

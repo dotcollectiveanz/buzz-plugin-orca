@@ -5,10 +5,10 @@
 // A channel link posts at that channel's top level. Channels and threads
 // only: never a direct message (the runtime checks the channel isn't one),
 // and Buzz itself refuses a channel the agent isn't in. An agent
-// does this only when its owner turned `postElsewhere` on.
+// does this only when its owner turned `elevated` on.
 //
 // A line `Join-Channel: <channel link>` asks the agent to join a channel,
-// through Buzz's `channel_join` tool, when its owner turned `joinChannels` on:
+// through Buzz's `channel_join` tool, under the same setting:
 // Buzz refuses a post in a channel the agent isn't in.
 
 /** A thread in a channel, named by any of its messages, or, with no

@@ -123,7 +123,7 @@ describe("OrcaRuntime", () => {
     ]);
     const { kit, posted, sent } = fakeKit(THREAD);
     const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
-    const { delivery, working } = mention("chase Eric", { ...CONFIG, postElsewhere: true });
+    const { delivery, working } = mention("chase Eric", { ...CONFIG, elevated: true });
     await runtime.run(delivery);
     await Promise.all(working);
     expect(sent.map((item) => item.args)).toEqual([
@@ -146,7 +146,7 @@ describe("OrcaRuntime", () => {
     await runtime.run(delivery);
     await Promise.all(working);
     expect(sent).toEqual([]);
-    expect(posted[0]?.text).toContain("wasn't posted: this agent isn't set to post in other channels or threads");
+    expect(posted[0]?.text).toContain("wasn't posted: this agent doesn't have elevated access");
     expect(posted[0]?.text).toContain("hello there");
     expect(posted[0]?.text).not.toContain("Post-To:");
     expect(posted[0]?.notifyOwner).toBe(true);
@@ -163,7 +163,7 @@ describe("OrcaRuntime", () => {
     ]);
     const { kit, posted, sent, joined } = fakeKit(THREAD);
     const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
-    const { delivery, working } = mention("join #buzz", { ...CONFIG, joinChannels: true });
+    const { delivery, working } = mention("join #buzz", { ...CONFIG, elevated: true });
     await runtime.run(delivery);
     await Promise.all(working);
     expect(joined).toEqual([channel]);
@@ -172,7 +172,7 @@ describe("OrcaRuntime", () => {
     expect(posted[0]?.notifyOwner).toBe(false);
     const spec = calls.find((call) => call.args[1] === "worker-start")!.input;
     expect(spec).toContain("Join-Channel: <link>");
-    expect(spec).not.toContain("Post-To: <link>");
+    expect(spec).toContain("Post-To: <link>");
   });
 
   it("joins nothing unless the owner turned it on, and tells them", async () => {
@@ -183,12 +183,12 @@ describe("OrcaRuntime", () => {
     ]);
     const { kit, posted, joined } = fakeKit(THREAD);
     const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
-    const { delivery, working } = mention("join #buzz", { ...CONFIG, postElsewhere: true });
+    const { delivery, working } = mention("join #buzz", CONFIG);
     await runtime.run(delivery);
     await Promise.all(working);
     expect(joined).toEqual([]);
     expect(posted[0]?.text).toContain("I didn't join [the channel]");
-    expect(posted[0]?.text).toContain("this agent isn't set to join channels");
+    expect(posted[0]?.text).toContain("this agent doesn't have elevated access");
     expect(posted[0]?.text).not.toContain("Join-Channel:");
     expect(posted[0]?.notifyOwner).toBe(true);
     expect(calls.find((call) => call.args[1] === "worker-start")!.input).not.toContain("Join-Channel");
@@ -203,7 +203,7 @@ describe("OrcaRuntime", () => {
       ]);
       const { kit, posted, joined } = fakeKit(THREAD, options);
       const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
-      const { delivery, working } = mention("join #buzz", { ...CONFIG, joinChannels: true });
+      const { delivery, working } = mention("join #buzz", { ...CONFIG, elevated: true });
       await runtime.run(delivery);
       await Promise.all(working);
       expect(joined).toEqual([]);
@@ -217,12 +217,12 @@ describe("OrcaRuntime", () => {
     expect(await run(`Join-Channel: ${channel}`, { tools: false })).toContain("this version of Buzz can't add an agent to a channel");
   });
 
-  it("micro-manager: follows the thread it is asked in and wakes the agent when someone else replies", async () => {
+  it("follows the thread it is asked in and wakes the agent when someone else replies", async () => {
     const { spawn } = orcaWith([{ result: { messages: [{ id: "m", type: "worker_done", body: "On it." }] } }]);
     const { kit } = fakeKit(THREAD);
     let now = 2_000_000;
     const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage(), () => now);
-    const { delivery, working } = mention("chase Joel", { ...CONFIG, microManager: true });
+    const { delivery, working } = mention("chase Joel", { ...CONFIG, elevated: true });
     await runtime.run(delivery);
     await Promise.all(working);
     expect(runtime.follows()).toMatchObject([{ agent: delivery.agent.key, channel: THREAD.channel, root: THREAD.root, since: 2_000, wakes: [] }]);
@@ -253,11 +253,11 @@ describe("OrcaRuntime", () => {
     expect(runtime.follows()).toEqual([]);
   });
 
-  it("follows nothing without micro-manager mode", async () => {
+  it("follows nothing without elevated access", async () => {
     const { spawn } = orcaWith([{ result: { messages: [{ id: "m", type: "worker_done", body: "ok" }] } }]);
     const { kit } = fakeKit(THREAD);
     const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
-    const { delivery, working } = mention("chase Joel", { ...CONFIG, postElsewhere: true, joinChannels: true });
+    const { delivery, working } = mention("chase Joel", CONFIG);
     await runtime.run(delivery);
     await Promise.all(working);
     expect(runtime.follows()).toEqual([]);
@@ -269,7 +269,7 @@ describe("OrcaRuntime", () => {
       const { kit, posted } = fakeKit(THREAD);
       const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
       relay.events = [chat("joel", "joelpub", 990, "Done, released at 3pm.")];
-      const { delivery, working } = mention("unused", { ...CONFIG, microManager: true });
+      const { delivery, working } = mention("unused", { ...CONFIG, elevated: true });
       await runtime.run({
         ...delivery,
         trigger: { type: "plugin", plugin: "orca", channel: THREAD.channel, root: THREAD.root!, text: "Someone has replied in this thread.", id: "w".repeat(64), at: 1_000_000 },
@@ -297,7 +297,7 @@ describe("OrcaRuntime", () => {
       relay.events = dm ? [{ id: "c", pubkey: "x", created_at: 1, kind: 39000, content: "", tags: [["d", channel], ["t", "dm"]] }] : [];
       const { kit, posted, sent, joined } = fakeKit(THREAD, { membersOnly: dm });
       const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
-      const { delivery, working } = mention("tell #buzz", { ...CONFIG, microManager: true });
+      const { delivery, working } = mention("tell #buzz", { ...CONFIG, elevated: true });
       await runtime.run(delivery);
       await Promise.all(working);
       relay.events = [];
@@ -313,7 +313,7 @@ describe("OrcaRuntime", () => {
     expect(direct.posted[0]?.notifyOwner).toBe(true);
   });
 
-  it("micro-manager: joins the thread's channel when Buzz refuses the post, then posts", async () => {
+  it("joins the thread's channel when Buzz refuses the post, then posts", async () => {
     const channel = "7ee63eeb-c706-4941-a343-301288d23c3b";
     const link = `buzz://message?channel=${channel}&id=${"a".repeat(64)}`;
     const { spawn, calls } = orcaWith([
@@ -322,7 +322,7 @@ describe("OrcaRuntime", () => {
     ]);
     const { kit, posted, sent, joined } = fakeKit(THREAD, { membersOnly: true });
     const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
-    const { delivery, working } = mention("tell #buzz", { ...CONFIG, microManager: true });
+    const { delivery, working } = mention("tell #buzz", { ...CONFIG, elevated: true });
     await runtime.run(delivery);
     await Promise.all(working);
     expect(joined).toEqual([channel]);
@@ -339,7 +339,7 @@ describe("OrcaRuntime", () => {
     expect(spec).toContain("You don't need to be asked");
   });
 
-  it("micro-manager: still tells the owner when the channel can't be joined", async () => {
+  it("still tells the owner when the channel can't be joined", async () => {
     const link = `buzz://message?channel=7ee63eeb-c706-4941-a343-301288d23c3b&id=${"a".repeat(64)}`;
     const { spawn } = orcaWith([
       { result: { messages: [{ id: "s1", type: "status", body: `Post-To: ${link}\nhello` }] } },
@@ -347,7 +347,7 @@ describe("OrcaRuntime", () => {
     ]);
     const { kit, posted, sent } = fakeKit(THREAD, { refuse: "That channel is private." });
     const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
-    const { delivery, working } = mention("tell #buzz", { ...CONFIG, microManager: true });
+    const { delivery, working } = mention("tell #buzz", { ...CONFIG, elevated: true });
     await runtime.run(delivery);
     await Promise.all(working);
     expect(sent).toEqual([]);
@@ -355,7 +355,7 @@ describe("OrcaRuntime", () => {
     expect(posted[0]?.notifyOwner).toBe(true);
   });
 
-  it("without micro-manager mode, a refused post joins nothing", async () => {
+  it("without elevated access, a refused post joins nothing", async () => {
     const link = `buzz://message?channel=7ee63eeb-c706-4941-a343-301288d23c3b&id=${"a".repeat(64)}`;
     const { spawn, calls } = orcaWith([
       { result: { messages: [{ id: "s1", type: "status", body: `Post-To: ${link}\nhello` }] } },
@@ -363,12 +363,12 @@ describe("OrcaRuntime", () => {
     ]);
     const { kit, posted, sent, joined } = fakeKit(THREAD, { membersOnly: true });
     const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
-    const { delivery, working } = mention("tell #buzz", { ...CONFIG, postElsewhere: true, joinChannels: true });
+    const { delivery, working } = mention("tell #buzz", CONFIG);
     await runtime.run(delivery);
     await Promise.all(working);
     expect(joined).toEqual([]);
     expect(sent).toEqual([]);
-    expect(posted[0]?.text).toContain("You are not a member of that channel.");
+    expect(posted[0]?.text).toContain("this agent doesn't have elevated access");
     expect(calls.find((call) => call.args[1] === "worker-start")!.input).not.toContain("You don't need to be asked");
   });
 
@@ -380,7 +380,7 @@ describe("OrcaRuntime", () => {
     ]);
     const { kit, posted, sent } = fakeKit(THREAD, { refuse: "You are not a member of that channel." });
     const runtime = new OrcaRuntime(kit, new Orca(spawn), memoryStorage());
-    const { delivery, working } = mention("chase Eric", { ...CONFIG, postElsewhere: true });
+    const { delivery, working } = mention("chase Eric", { ...CONFIG, elevated: true });
     await runtime.run(delivery);
     await Promise.all(working);
     expect(sent).toEqual([]);

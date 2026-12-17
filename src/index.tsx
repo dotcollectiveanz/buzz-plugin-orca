@@ -38,7 +38,7 @@ export function apply(ctx: Context) {
     ? new OrcaRuntime(agents.harness, orca, globalThis.localStorage, Date.now, files)
     : undefined;
   if (runtime) ctx.effect(() => () => runtime.dispose());
-  // Threads a Micro-manager agent follows are read on a timer, and it is
+  // Threads an agent with elevated access follows are read on a timer, and it is
   // woken where someone else replied. Older hosts have no `wake`: no timer.
   const { wake, handle, snapshot } = agents;
   if (runtime && wake && handle && snapshot)
@@ -48,7 +48,7 @@ export function apply(ctx: Context) {
       const timer = setInterval(() => {
         void runtime
           .checkFollows({
-            enabled: (key) => config(mine(key)?.config).microManager,
+            enabled: (key) => config(mine(key)?.config).elevated,
             handle: (key) => (mine(key) ? handle.call(agents, key) : undefined),
             wake: (key, to) => wake.call(agents, key, to),
           })
