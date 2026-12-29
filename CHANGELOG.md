@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.1 (29 Dec 2026)
+
+- **No more "I couldn't hand this to Orca. No such process".** An Orca command that finished before
+  Buzz closed its input was treated as failed, so the request was dropped, or a second worker was
+  started for a follow-up. The plugin now uses the answer the command gave.
+
 ## 1.6.0 (17 Dec 2026)
 
 - **Workers use Dot MCP when it is there.** Every worker's brief now tells it to use Dot MCP if
