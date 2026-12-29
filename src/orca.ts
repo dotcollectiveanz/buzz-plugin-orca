@@ -32,6 +32,8 @@ export const MISSING =
 const NOT_INSTALLED = "orca_not_installed";
 /** Orca's code when its app is not running. */
 const NOT_RUNNING = "runtime_unavailable";
+/** Buzz's error for a process it no longer has, because it exited. */
+const EXITED = /no such process/i;
 
 export class OrcaError extends Error {
   constructor(
@@ -160,7 +162,17 @@ export class Orca {
     const kill = () => void process.kill().catch(() => undefined);
     signal?.addEventListener("abort", kill, { once: true });
     try {
-      await process.end(input ?? "");
+      try {
+        await process.end(input ?? "");
+      } catch (error) {
+        // A quick command can exit before its stdin is closed. It has run and
+        // answered, so its answer is read below; running it again could act twice.
+        const message = error instanceof Error ? error.message : String(error);
+        if (!EXITED.test(message)) {
+          kill();
+          throw error;
+        }
+      }
       const code = await process.exited;
       signal?.throwIfAborted();
       const parsed = envelope(stdout) as

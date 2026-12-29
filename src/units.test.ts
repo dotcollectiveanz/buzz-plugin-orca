@@ -179,6 +179,49 @@ describe("Orca CLI", () => {
     expect(await remote.environments()).toEqual([{ id: "e1", name: "GCP build-loop" }]);
     expect(calls.at(-1)?.args).toEqual(["environment", "list", "--json"]);
   });
+  it("uses the answer of a command that finished before its stdin was closed", async () => {
+    // Buzz has forgotten a process that already exited, so `end` rejects.
+    const finished = (stdout: string, code: number) => {
+      let spawned = 0;
+      const orca = new Orca(async (_id, options) => {
+        spawned += 1;
+        options?.onStdout?.(stdout);
+        return {
+          write: async () => undefined,
+          end: async () => {
+            throw "No such process";
+          },
+          kill: async () => undefined,
+          exited: Promise.resolve(code),
+        };
+      });
+      return { orca, spawned: () => spawned };
+    };
+    const ok = finished('{"ok":true,"result":{"repos":[]}}', 0);
+    await expect(ok.orca.repos()).resolves.toEqual([]);
+    expect(ok.spawned()).toBe(1);
+    const refused = finished('{"ok":false,"error":{"code":"selector_not_found","message":"no repo"}}', 1);
+    await expect(refused.orca.repos()).rejects.toMatchObject({ code: "selector_not_found" });
+    // With no answer it fails, and is not run again: it may have acted.
+    const silent = finished("", 0);
+    await expect(silent.orca.repos()).rejects.toMatchObject({ code: "bad_output" });
+    expect(silent.spawned()).toBe(1);
+  });
+  it("stops a command whose stdin fails for another reason", async () => {
+    let killed = false;
+    const orca = new Orca(async () => ({
+      write: async () => undefined,
+      end: async () => {
+        throw new Error("Broken pipe");
+      },
+      kill: async () => {
+        killed = true;
+      },
+      exited: new Promise<number | null>(() => undefined),
+    }));
+    await expect(orca.repos()).rejects.toThrow("Broken pipe");
+    expect(killed).toBe(true);
+  });
   it("sends a spec on stdin", async () => {
     const { spawn, calls } = fakeOrca(() => ({ result: { dispatchId: "d", runId: "r" } }));
     await new Orca(spawn).workerStart({
