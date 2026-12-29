@@ -104,6 +104,8 @@ describe("spec", () => {
     const text = followUpText({ request: "And Y", from: "Oscar" });
     expect(text).toContain("And Y");
     expect(text).toContain("Use Dot MCP for this if it is available");
+    // A worker started before 1.6.2 was told to send a `status` without it.
+    expect(text).toContain("`status` messages (always with `--thread-id buzz`)");
   });
 });
 

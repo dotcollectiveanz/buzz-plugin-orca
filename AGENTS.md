@@ -43,6 +43,10 @@ orchestration workers. Read [README.md](README.md) first.
   messages are posted as they arrive and the turn goes on; `worker_done`, `question` and a hard
   `escalation` (an error, an ended process) end it. The plugin posts nothing of its own on a normal
   turn. Mail left from an earlier turn is posted before a follow-up is sent.
+- **A worker's `status` needs `--thread-id`.** Orca (seen in 1.4.324) records a worker's `status` on
+  its Task without mailing it, unless it carries a thread id, so the brief, each follow-up and
+  `NUDGE` say to send `--thread-id buzz` (`THREAD_ID` in `src/spec.ts`). The first live test catches
+  it if Orca changes this again.
 - **Soft stops don't end a turn.** Orca's `finished` and `needs-input` stops often mean the worker is
   idle on purpose, waiting on background work (`SOFT_STOPS` in `src/spec.ts`). The plugin keeps
   following it. On the first `finished` of a turn it sends the worker one nudge (`NUDGE`); on a later

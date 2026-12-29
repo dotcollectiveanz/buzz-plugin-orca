@@ -56,6 +56,10 @@ const ATTACH =
 const NO_ATTACH =
   "- You run on a remote Orca server, so files can't be attached to your messages yet, and files people send in Buzz don't reach you. Link to them (a pull request, a hosted preview) or describe them instead.";
 
+/** Orca (seen in 1.4.324) keeps a worker's `status` as a note on its Task and
+ * mails it to no one, unless it carries a thread id. Any id will do. */
+const THREAD_ID = "--thread-id buzz";
+
 /** What a worker is told when its agent may post in other threads
  * (`postElsewhere`). */
 const POST_TO =
@@ -73,7 +77,7 @@ const DOT_MCP_AGAIN = "Use Dot MCP for this if it is available, as your brief sa
  * agent does with its tools: messages any time, a final reply, questions. */
 export const RELAY = [
   "You are the Buzz agent in this conversation: whatever you post appears in Buzz as its message, so write as you would reply in chat. Your messages go only to this conversation.",
-  "- To post a message while you work (a progress note, a partial result, a link to look at), run `orca orchestration send --type status --subject \"<a few words>\" --body \"<the message>\"`. Post when it helps the person; not for every step.",
+  `- To post a message while you work (a progress note, a partial result, a link to look at), run \`orca orchestration send --type status ${THREAD_ID} --subject "<a few words>" --body "<the message>"\`. Keep \`${THREAD_ID}\` on every \`status\`: without it Orca keeps the message to itself and nobody in Buzz sees it. Post when it helps the person; not for every step.`,
   "- Your `worker_done` report is your reply for this turn: write it for the person who asked, with what you did, the outcome and its evidence, and anything open. Markdown is fine.",
   ATTACH,
   "- If you need a decision or information only they have, `ask` the coordinator and end your turn. Your question is posted to them, and their answer comes back to you.",
@@ -124,7 +128,7 @@ export function followUpText(
     options.context && `Said in the conversation since your last message (context, not new requests):\n\n${options.context}`,
     `New message from ${options.from}:\n\n${options.request || "(no text)"}`,
     DOT_MCP_AGAIN,
-    "Reply as before: `status` messages while you work if useful, and `worker_done` with your reply.",
+    `Reply as before: \`status\` messages (always with \`${THREAD_ID}\`) while you work if useful, and \`worker_done\` with your reply.`,
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -209,7 +213,7 @@ export function waitingText(reason: string | undefined, body: string | undefined
 
 /** What the plugin sends a worker that ended its turn without a reply. */
 export const NUDGE =
-  "You ended your turn without `worker_done`. If you are waiting on background work, send a `status` saying what you are waiting on, then carry on when it finishes. Otherwise send `worker_done` with your reply now.";
+  `You ended your turn without \`worker_done\`. If you are waiting on background work, send a \`status\` (with \`${THREAD_ID}\`) saying what you are waiting on, then carry on when it finishes. Otherwise send \`worker_done\` with your reply now.`;
 
 /** `text` as a Markdown quote, its last lines only. */
 function quote(text: string, lines = 12) {
