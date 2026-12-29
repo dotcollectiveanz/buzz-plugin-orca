@@ -107,7 +107,8 @@ The plugin is an Orca orchestration coordinator. For each conversation it:
    to those messages are saved as the agent (in the system's temp folder, as Buzz's own agents save
    them) and the worker is told where;
 4. waits for the Run's mail (`orca orchestration check --terminal <mailbox> --wait`) and posts each
-   `status` message (the worker's messages while it works) to the conversation, then the
+   `status` message (the worker's messages while it works, sent with `--thread-id buzz`, as Orca
+   mails no other `status`) to the conversation, then the
    `worker_done` reply, a `question`, or an `escalation` for an error or an ended process, which end
    the turn. An `escalation` that may only mean the worker is idle on purpose (`finished`, or a
    `needs-input` that `orca orchestration worker-show` doesn't confirm) doesn't end it. Files the worker names

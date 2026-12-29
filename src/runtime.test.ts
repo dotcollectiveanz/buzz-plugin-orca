@@ -69,7 +69,7 @@ describe("OrcaRuntime", () => {
     expect(spec).toContain("The request from Oscar:\n\ncan you fix this?");
     expect(spec).not.toContain("an earlier reply of the agent's own");
     expect(spec).not.toContain("sent after the mention");
-    expect(spec).toContain("orca orchestration send --type status");
+    expect(spec).toContain("orca orchestration send --type status --thread-id buzz ");
     expect(relay.queries[0]).toContainEqual(expect.objectContaining({ "#e": [THREAD.root] }));
     expect(runtime.records()[0]?.seen).toBe(1_000);
   });
@@ -468,7 +468,7 @@ describe("background work and prompts", () => {
     const sends = calls.filter((call) => call.args[1] === "send");
     expect(sends).toHaveLength(1);
     expect(flag(sends[0]!.args, "--to")).toBe("dispatch:ctx_1");
-    expect(flag(sends[0]!.args, "--body")).toContain("send a `status` saying what you are waiting on");
+    expect(flag(sends[0]!.args, "--body")).toContain("send a `status` (with `--thread-id buzz`) saying what you are waiting on");
     expect(posted.map((post) => post.text)).toEqual(["Waiting on the release review.", "Review clean, merged #405."]);
     expect(posted.some((post) => post.notifyOwner)).toBe(false);
     expect(runtime.records()[0]?.status).toBe("done");

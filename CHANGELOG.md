@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.2 (29 Dec 2026)
+
+- **Progress messages reach Buzz again.** The current Orca keeps a worker's progress messages to
+  itself unless they carry a thread id, so a conversation saw only the final reply and questions.
+  Workers are now told to send one with each message, as are workers already running, with the next
+  message you send them.
+
 ## 1.6.1 (29 Dec 2026)
 
 - **No more "I couldn't hand this to Orca. No such process".** An Orca command that finished before
